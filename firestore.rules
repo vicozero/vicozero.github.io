@@ -470,9 +470,89 @@ service cloud.firestore {
       allow create: if request.auth != null
         && request.resource.data.actorUid == request.auth.uid
         && request.resource.data.event is string
-        && request.resource.data.targetCollection in ['findings','inspectionTemplates','advanceAlerts','reports','actions']
+        && request.resource.data.targetCollection in ['findings','inspectionTemplates','advanceAlerts','reports','actions','criticalControls','incidents','workPermits','contractors','maintenanceHandoffs','recurrenceConfirmations']
         && request.resource.data.createdAt == request.time;
       allow update, delete: if false;
+    }
+
+    // ---- OPERACIÓN CRÍTICA (aditivo). Requiere concesión explícita, no hereda canEdit(). ----
+    // El permiso ops_critical no existe aún en perfiles reales: sólo el administrador
+    // principal puede operar hasta que se conceda deliberadamente. No se modifica
+    // ningún permiso real con esta publicación.
+    function opsRead(data) {
+      return administrator()
+        || (suiteMember() && allowedUnit(data) && (canViewAll() || owns(data)));
+    }
+    function opsWrite(oldData, newData) {
+      return validDepartmentFields(newData)
+        && allowedUnit(newData)
+        && (administrator() || suitePermission('ops_critical'))
+        && (oldData == null
+          ? newData.get('ownerAccountId', '') == request.auth.uid
+            && newData.get('createdBy', '') == request.auth.uid
+            && newData.createdAt == request.time
+            && newData.updatedAt == request.time
+            && newData.revision == 1
+          : (administrator() || (owns(oldData) && allowedUnit(oldData)))
+            && newData.get('ownerAccountId', '') == oldData.get('ownerAccountId', '')
+            && newData.get('assignedAccountId', '') == oldData.get('assignedAccountId', '')
+            && newData.get('createdBy', '') == oldData.get('createdBy', '')
+            && newData.createdAt == oldData.createdAt
+            && newData.updatedAt == request.time
+            && newData.revision == oldData.revision + 1);
+    }
+    match /criticalControls/{docId} {
+      allow get: if opsRead(resource.data);
+      allow list: if administrator() || (suiteMember() && canViewAll());
+      allow create: if opsWrite(null, request.resource.data);
+      allow update: if opsWrite(resource.data, request.resource.data);
+      allow delete: if false;
+    }
+    match /incidents/{docId} {
+      allow get: if opsRead(resource.data);
+      allow list: if administrator() || (suiteMember() && canViewAll());
+      allow create: if opsWrite(null, request.resource.data);
+      allow update: if opsWrite(resource.data, request.resource.data);
+      allow delete: if false;
+    }
+    match /workPermits/{docId} {
+      allow get: if opsRead(resource.data);
+      allow list: if administrator() || (suiteMember() && canViewAll());
+      allow create: if opsWrite(null, request.resource.data);
+      allow update: if opsWrite(resource.data, request.resource.data);
+      allow delete: if false;
+    }
+    match /contractors/{docId} {
+      allow get: if opsRead(resource.data);
+      allow list: if administrator() || (suiteMember() && canViewAll());
+      allow create: if opsWrite(null, request.resource.data);
+      allow update: if opsWrite(resource.data, request.resource.data);
+      allow delete: if false;
+    }
+    match /maintenanceHandoffs/{docId} {
+      allow get: if opsRead(resource.data);
+      allow list: if administrator() || (suiteMember() && canViewAll());
+      allow create: if opsWrite(null, request.resource.data);
+      allow update: if opsWrite(resource.data, request.resource.data);
+      allow delete: if false;
+    }
+    // Soportes de la operación crítica: confirmación humana de reincidencias
+    // y estado de lectura de alertas por cuenta. No amplían el acceso a datos.
+    match /recurrenceConfirmations/{docId} {
+      allow get: if opsRead(resource.data);
+      allow list: if administrator() || (suiteMember() && canViewAll());
+      allow create: if opsWrite(null, request.resource.data);
+      allow update: if opsWrite(resource.data, request.resource.data);
+      allow delete: if false;
+    }
+    match /opsAlertReads/{uid} {
+      allow get, list: if request.auth != null && (request.auth.uid == uid || administrator());
+      allow create, update: if request.auth != null
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['items', 'updatedAt'])
+        && request.resource.data.items is map
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
     }
     match /{document=**} {
       allow read, write: if false;

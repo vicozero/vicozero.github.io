@@ -48,7 +48,11 @@ const transferred=await transferAdministration({}, {id:'principal',role:'admin',
 });
 assert.equal(transferred,true);
 assert.equal(reloaded,true,'A successful transfer should reload the portal');
-assert.deepEqual(transactionUpdates,[{administratorUid:'target',updatedAt:globalThis.sessionTestAdapter.serverTimestamp()}]);
+// serverTimestamp() produces a fresh Date en cada llamada; comparar la
+// identidad exacta hacía fallar la prueba al cruzar un milisegundo.
+assert.equal(transactionUpdates.length,1);
+assert.equal(transactionUpdates[0].administratorUid,'target');
+assert(transactionUpdates[0].updatedAt instanceof Date,'La transferencia debe usar serverTimestamp');
 assert.equal(transactionSets.length,2,'Both profiles should be written transactionally');
 for(const profile of ['target','principal']){
   const record=transactionSets.find(entry=>entry.id===profile);

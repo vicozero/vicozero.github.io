@@ -22,13 +22,16 @@ w.fetch=async(path,init={})=>{
 for(const file of ['formats.js','extended-formats.js','progress-core.js','supervisor.js'])w.eval(fs.readFileSync(file,'utf8'));
 const wait=async check=>{for(let i=0;i<100;i++){if(check()){await new Promise(r=>setTimeout(r,0));return;}await new Promise(r=>setTimeout(r,10));}throw Error('Timeout: '+$('toast').textContent+' / '+$('saveState').textContent+' / '+JSON.stringify([...saved.values()].map(r=>({type:r.type,status:r.status,revision:r.revision,observations:r.observations}))));};
 const form=$('reportForm'),fill=(name,value)=>{const el=form.elements[name];assert(el&&el.tagName,'Control único: '+name);el.value=value;};
+// El tablero KPI filtra por el mes en curso; una fecha fija volvía la prueba
+// dependiente del calendario, no del comportamiento del sistema.
+const testDay=new Date().toISOString().slice(0,10);
 await wait(()=>$('sync').textContent.includes('nube'));
 const records=[];
 for(const kind of ['veo','incident','training']){
  $('newReport').click();w.document.querySelector('[data-template="'+kind+'"]').click();
  assert($('editor').open,kind+' abre');
  const names=[...form.elements].map(el=>el.name).filter(Boolean);assert.equal(new Set(names).size,names.length,kind+' sin campos repetidos');
- fill('date','2026-11-16');fill('shift','Día / Turno 1');fill('supervisor','Revisor de prueba');fill('department','Seguridad');fill('place','Área de prueba');fill('kpi','2 · Supervisor');
+ fill('date',testDay);fill('shift','Día / Turno 1');fill('supervisor','Revisor de prueba');fill('department','Seguridad');fill('place','Área de prueba');fill('kpi','2 · Supervisor');
  if(kind==='veo'){
   fill('activity','Verificar actividad');fill('standard','Estándar de prueba');fill('area','Área de prueba');fill('location','Ubicación de prueba');
   const template=Object.keys(w.SAFETY.areaTemplates)[0];fill('areaTemplate',template);form.elements.areaTemplate.dispatchEvent(new w.Event('change',{bubbles:true}));
@@ -37,7 +40,7 @@ for(const kind of ['veo','incident','training']){
   checks[0].value='No cumple';
  }
  if(kind==='incident'){
-  fill('eventDate','2026-11-15T10:00');fill('reportDate','2026-11-16');fill('location','Ubicación');fill('eventType','Incidente');fill('severity','Leve');fill('description','Descripción del evento');fill('immediate','Medidas inmediatas');fill('eventStatus','En investigacion');
+  fill('eventDate',testDay+'T10:00');fill('reportDate',testDay);fill('location','Ubicación');fill('eventType','Incidente');fill('severity','Leve');fill('description','Descripción del evento');fill('immediate','Medidas inmediatas');fill('eventStatus','En investigacion');
  }
  if(kind==='training'){
   fill('course','Curso de prueba');fill('instructor','Instructor de prueba');fill('hours','1.5');fill('evaluation','Si');
@@ -45,7 +48,7 @@ for(const kind of ['veo','incident','training']){
  }
  if(kind!=='training'){
   $('addRow').click();const row=$('repeatTable');
-  for(const [key,value] of Object.entries({place:'Lugar de prueba',description:'Hallazgo de prueba',action:'Acción correctiva de prueba',responsible:'Responsable de prueba',due:'2026-11-30'}))row.querySelector('[data-key="'+key+'"]').value=value;
+  for(const [key,value] of Object.entries({place:'Lugar de prueba',description:'Hallazgo de prueba',action:'Acción correctiva de prueba',responsible:'Responsable de prueba',due:testDay}))row.querySelector('[data-key="'+key+'"]').value=value;
  }
  $('saveDraft').click();await wait(()=>saved.size===records.length+1&&$('saveState').textContent.includes('Guardado'));
  let record=[...saved.values()].find(r=>r.type===kind);assert.equal(record.status,'Borrador');

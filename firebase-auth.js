@@ -155,6 +155,47 @@ function installStore(currentUser, isFirebaseAdmin=false){
     if(path==='me') return json({user:publicUser(me)});
     if(path==='directory') return json((data.users||[]).filter(x=>x.active!==false).map(x=>({id:x.id,name:x.name,unit:x.unit||'',departmentId:x.departmentId||'',role:x.role})));
     // FASE 2: catálogo aditivo en modo local. No reescribe registros históricos.
+    // OPERACION CRITICA en modo local. Mismas cinco colecciones y mismo
+    // contrato que /api/ops en la nube; jamas simula una sincronizacion.
+    if(path==='ops'){
+      const opsKinds=['criticalControls','incidents','workPermits','contractors','maintenanceHandoffs'];
+      if(method==='GET'){
+        const payload={};
+        for(const name of [...opsKinds,'findings','actions','plans','reports','recurrences'])payload[name]=Array.isArray(data[name])?data[name]:[];
+        const items=data.opsAlertReads&&data.opsAlertReads[me.id]&&data.opsAlertReads[me.id].items||{};
+        payload.alerts=Object.entries(items).map(([key,value])=>({id:String(value&&value.id||key),dedupeKey:key,read:!value||value.read!==false}));
+        return json(payload);
+      }
+      if(method!=='POST')return json({error:'Metodo no permitido.'},405);
+      const target=String(body.collection||'');
+      const opsRecord=body.record&&typeof body.record==='object'?body.record:{};
+      if(target==='alerts'){
+        const key=String(opsRecord.dedupeKey||opsRecord.id||'');
+        if(!key)return json({error:'La alerta requiere identificador.'},400);
+        data.opsAlertReads=data.opsAlertReads||{};
+        data.opsAlertReads[me.id]=data.opsAlertReads[me.id]||{items:{}};
+        data.opsAlertReads[me.id].items=data.opsAlertReads[me.id].items||{};
+        data.opsAlertReads[me.id].items[key]={id:String(opsRecord.id||key),dedupeKey:key,read:opsRecord.read!==false,markedAt:new Date().toISOString(),markedBy:me.id};
+        writeWS(data);
+        return json({...opsRecord,id:String(opsRecord.id||key),dedupeKey:key,read:opsRecord.read!==false});
+      }
+      if(me.role!=='admin'&&!(me.permissions&&me.permissions.ops_critical))return json({error:'Se requiere permiso explicito de operacion critica.'},403);
+      const collectionName=target==='recurrences'?'recurrenceConfirmations':target;
+      if(![...opsKinds,'recurrenceConfirmations'].includes(collectionName))return json({error:'Coleccion de operacion critica invalida.'},400);
+      const recordId=String(opsRecord.id||crypto.randomUUID());
+      if(!recordId||recordId.includes('/'))return json({error:'Identificador invalido.'},400);
+      const list=Array.isArray(data[collectionName])?data[collectionName]:[];
+      const existing=list.find(row=>row.id===recordId);
+      const next={...opsRecord,id:recordId,ownerAccountId:existing&&existing.ownerAccountId||me.id,createdBy:existing&&existing.createdBy||me.id,
+        createdAt:existing&&existing.createdAt||new Date().toISOString(),updatedAt:new Date().toISOString(),updatedBy:me.name,revision:(existing&&existing.revision||0)+1};
+      if(!next.departmentId&&opsRecord.area)next.departmentId=opsRecord.area;
+      const idx=list.findIndex(row=>row.id===recordId);if(idx<0)list.unshift(next);else list[idx]=next;
+      data[collectionName]=list;
+      data.auditTrail=data.auditTrail||[];
+      data.auditTrail.unshift({id:crypto.randomUUID(),actorUid:me.id,actorName:me.name,event:collectionName+'.'+(existing?'update':'create'),target:{collection:collectionName,id:recordId},before:existing||null,after:next,createdAt:new Date().toISOString()});
+      writeWS(data);
+      return json(next);
+    }
     if(path==='departments'||path.startsWith('departments/')){
       const list=Array.isArray(data.departments)?data.departments:[];
       const depId=path.startsWith('departments/')?path.slice('departments/'.length):'';
@@ -351,7 +392,7 @@ async function installDepartmentCatalog(){
 }
 
 async function loadAppScripts(){
-  const required=['assets/pdf-lib.min.js','formats.js','departments.js','extended-formats.js','progress-core.js','supervisor.js','workspace-pdf.js','report-pdf.js','workspace.js','accounts-ui.js','departments-ui.js'];
+  const required=['assets/pdf-lib.min.js','formats.js','departments.js','extended-formats.js','progress-core.js','supervisor.js','workspace-pdf.js','report-pdf.js','workspace.js','accounts-ui.js','departments-ui.js','safety-ops-core.js','safety-ops-export.js','safety-ops-ui.js'];
   const optional=['session-tracker.js'];
   for(const src of [...required,...optional]){
     await new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.async=false;s.onload=ok;s.onerror=()=>optional.includes(src)?ok():no(new Error('No se pudo cargar '+src));document.body.append(s);});

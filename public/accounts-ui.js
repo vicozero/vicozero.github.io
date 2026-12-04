@@ -2,7 +2,7 @@
   const by=id=>document.getElementById(id),E=esc,me=AUTH.user,isAdmin=me.role==='admin' || (!globalThis.SM_CLOUD&&!!(me.permissions&&me.permissions.users));
   let users=ACCOUNT_USERS||[],notices=[],tab='received',editing=null,reference=null,pending=false,assignables=[],noticeImages=[];
 
-  const SUITE_PERMS={nom_manage:'Normativa: administrar versiones',nom_validate:'Normativa: validar requisitos y evidencias',nom_assess:'Cumplimiento: evaluar requisitos',training_manage:'Pláticas: editar materiales',training_approve:'Pláticas: aprobar materiales',training_schedule:'Pláticas: programar actividades',training_attendance:'Pláticas: registrar asistencia',departments:'Departamentos: administrar catálogo'};
+  const SUITE_PERMS={nom_manage:'Normativa: administrar versiones',nom_validate:'Normativa: validar requisitos y evidencias',nom_assess:'Cumplimiento: evaluar requisitos',training_manage:'Pláticas: editar materiales',training_approve:'Pláticas: aprobar materiales',training_schedule:'Pláticas: programar actividades',training_attendance:'Pláticas: registrar asistencia',departments:'Departamentos: administrar catálogo',ops_critical:'Operación crítica: operar registros'};
   const PERM_KEYS=['dashboard','reports','edit_reports','program','edit_program','actions','edit_actions','progress','team','manage_team','notices','send_notices','users','view_all','assign',...Object.keys(SUITE_PERMS)];
   const grid=by('permissionGrid');
   for(const [key,label]of Object.entries(SUITE_PERMS)){if(by('userForm').elements['perm_'+key])continue;const item=document.createElement('label'),input=document.createElement('input');input.type='checkbox';input.name='perm_'+key;item.append(input,document.createTextNode(' '+label));grid?.append(item);}

@@ -75,5 +75,25 @@ try{
  await connectPortal({}, {uid:'operator'},perms,db);
  result=await window.fetch('/api/actions/'+action.id,{method:'PUT',body:JSON.stringify({...assigned,description:'Tampered description',owner:'Somebody else',progress:40})});assert.equal(result.status,200,JSON.stringify(await result.clone().json()));const updated=await result.json();assert.equal(updated.description,action.description);assert.equal(updated.owner,'Operator renamed');assert.equal(updated.progress,40);assert.equal(updated.history.at(-1).by,'Operator renamed');
  result=await window.fetch('/api/actions/'+action.id,{method:'PUT',body:JSON.stringify({...updated,status:'Cerrado',progress:100,verifiedDate:'2026-11-16'})});assert.equal(result.status,403);
+ // L?nea de operaci?n cr?tica integrada: las cinco colecciones nuevas, la
+ // confirmaci?n humana de reincidencias y la lectura de alertas usan /api/ops.
+ await connectPortal({}, {uid:own},perms,env.authenticatedContext(own).firestore());
+ const controlRecord={id:'CC-INT-1',categoryId:'loto',categoryName:'Bloqueo y etiquetado de energ?as (LOTO)',departmentId:'mantenimiento',area:'Taller',supervisor:'Admin test',date:'2026-12-01',result:'No cumple',status:'No cumple',deviation:'Falta verificaci?n de energ?a cero',checklist:[]};
+ let ops=await window.fetch('/api/ops',{method:'POST',body:JSON.stringify({collection:'criticalControls',record:controlRecord})});
+ assert.equal(ops.status,200,JSON.stringify(await ops.clone().json()));
+ const savedControl=await ops.json();
+ assert.equal(savedControl.ownerAccountId,own);assert.equal(savedControl.revision,1);
+ ops=await window.fetch('/api/ops',{method:'POST',body:JSON.stringify({collection:'recurrences',record:{id:'REC-INT-1',status:'Confirmada',departmentId:'mantenimiento'}})});
+ assert.equal(ops.status,200,JSON.stringify(await ops.clone().json()));
+ ops=await window.fetch('/api/ops',{method:'POST',body:JSON.stringify({collection:'alerts',record:{id:'AL-INT-1',dedupeKey:'control|CC-INT-1',read:true}})});
+ assert.equal(ops.status,200,JSON.stringify(await ops.clone().json()));
+ ops=await window.fetch('/api/ops');assert.equal(ops.status,200);
+ const board=await ops.json();
+ assert.equal(board.criticalControls.length,1);
+ assert.equal(board.recurrences[0].status,'Confirmada');
+ assert.equal(board.alerts[0].dedupeKey,'control|CC-INT-1');
+ assert.equal(board.alerts[0].read,true);
+ assert(Array.isArray(board.findings));
+ await assert.rejects(async()=>{const r=await window.fetch('/api/ops',{method:'POST',body:JSON.stringify({collection:'notAllowed',record:{}})});if(!r.ok)throw Error('rechazado');});
  console.log('Portal/Firestore: guardado, consulta, conflicto, avisos y cuenta no autorizada: OK');
 }finally{await env.cleanup();}

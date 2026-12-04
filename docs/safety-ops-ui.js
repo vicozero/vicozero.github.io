@@ -1,0 +1,799 @@
+/* OPERACIÓN CRÍTICA · Interfaz aditiva de Seguridad Industrial.
+ * No sustituye los 17 formatos históricos, las reglas KPI 1 / KPI 2 ni la
+ * navegación de supervisor.js. Solo agrega seis vistas y un grupo de menú.
+ * Todos los registros mostrados provienen de GET /api/ops; sin datos simulados.
+ */
+(function(global){
+  'use strict';
+  const C = global.SMSafetyOpsCore;
+  if (!C) { console.warn('Núcleo de operación crítica no disponible.'); return; }
+  if (global.SMSafetyOpsUI) return; // evita doble carga (index.html y loadAppScripts)
+
+  const doc = global.document;
+  const by = id => doc.getElementById(id);
+  const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+  const list = value => Array.isArray(value) ? value : [];
+  const num = value => { const n = Number(value); return Number.isFinite(n) ? n : 0; };
+  const today = () => typeof C.today === 'function' ? C.today() : new Date().toISOString().slice(0, 10);
+  const actor = () => String(global.AUTH?.user?.name || global.AUTH?.user?.id || '');
+  const actorId = () => String(global.AUTH?.user?.id || '');
+  const csv = value => String(value || '').split(',').map(part => part.trim()).filter(Boolean);
+  const formValue = (form, name) => { const el = form.elements[name]; return el ? String(el.value || '').trim() : ''; };
+  const evidenceFrom = value => value ? [{ name: value, ref: value, type: 'documento' }] : [];
+
+  const COLLECTIONS = ['criticalControls','incidents','workPermits','contractors','findings','actions','plans','reports','recurrences'];
+  const emptyData = () => COLLECTIONS.reduce((acc, key) => (acc[key] = [], acc), {});
+
+  const VIEWS = {
+    opsControls:    ['Controles críticos', 'Checklist por categoría, evidencias y verificación documentada.', '◈'],
+    opsIncidents:   ['Incidentes y casi accidentes', 'Investigación, árbol causal, acciones y eficacia verificada.', '◉'],
+    opsPermits:     ['Permisos de trabajo', 'Autorización por personal competente designado; sin firma electrónica.', '▣'],
+    opsContractors: ['Contratistas', 'Documentos, capacitaciones y vigencias bajo control.', '♙'],
+    opsAlerts:      ['Alertas de operación', 'Prioridad, destinatario y estado de lectura de alertas reales.', '♧'],
+    opsDashboard:   ['Tablero de operación crítica', '14 indicadores y 8 gráficos construidos con datos del servicio.', '▦']
+  };
+  const OPS_VIEWS = Object.keys(VIEWS);
+  const HISTORICAL_VIEWS = ['dashboard','reports','program','actions','progress','team','users','notices','departments'];
+  const KPI_KEYS = ['supervisionesProgramadas','supervisionesEjecutadas','cumplimientoSupervisiones','supervisionesAtrasadas','hallazgosAbiertos','hallazgosCriticos','accionesVencidas','accionesVerificadas','controlesCriticosFallidos','casiAccidentes','incidentesRegistrados','reincidenciasSospechosas','reincidenciasConfirmadas','eficaciaPendiente'];
+  const KPI_LABELS = {
+    supervisionesProgramadas: 'Supervisiones programadas', supervisionesEjecutadas: 'Supervisiones ejecutadas',
+    cumplimientoSupervisiones: 'Cumplimiento de supervisiones', supervisionesAtrasadas: 'Supervisiones atrasadas',
+    hallazgosAbiertos: 'Hallazgos abiertos', hallazgosCriticos: 'Hallazgos críticos',
+    accionesVencidas: 'Acciones vencidas', accionesVerificadas: 'Acciones verificadas',
+    controlesCriticosFallidos: 'Controles críticos fallidos', casiAccidentes: 'Casi accidentes',
+    incidentesRegistrados: 'Incidentes registrados', reincidenciasSospechosas: 'Reincidencias sospechosas',
+    reincidenciasConfirmadas: 'Reincidencias confirmadas', eficaciaPendiente: 'Eficacia pendiente'
+  };
+  const CHART_KEYS = ['cumplimientoPorDepartamento','comparativoMensual','riesgosPorClasificacion','accionesPorEstado','tendenciaHallazgos','hallazgosRecurrentes','controlesCriticos','cumplimientoPorSupervisor'];
+  const CHART_LABELS = {
+    cumplimientoPorDepartamento: 'Programación por departamento', comparativoMensual: 'Comparativo mensual',
+    riesgosPorClasificacion: 'Hallazgos por clasificación', accionesPorEstado: 'Acciones por estado',
+    tendenciaHallazgos: 'Tendencia de hallazgos', hallazgosRecurrentes: 'Hallazgos recurrentes (sospechas)',
+    controlesCriticos: 'Controles críticos por categoría', cumplimientoPorSupervisor: 'Formatos por supervisor'
+  };
+
+  const state = {
+    view: 'opsDashboard',
+    data: emptyData(),
+    loaded: false,
+    hasData: false,
+    messages: {},
+    authorizers: [],
+    alertReads: {},
+    alerts: []
+  };
+
+  /* ---------------- Navegación local (independiente de globalThis.navigate) ---------------- */
+  function ensureShell() {
+    const nav = doc.querySelector('#sidebar nav');
+    const main = doc.querySelector('main');
+    if (!nav || !main) return false;
+    if (!by('opsControls')) {
+      const group = doc.createElement('div');
+      group.className = 'nav-group';
+      group.textContent = 'OPERACIÓN CRÍTICA';
+      nav.append(group);
+      for (const view of OPS_VIEWS) {
+        const button = doc.createElement('button');
+        button.type = 'button';
+        button.dataset.view = view;
+        button.innerHTML = `${VIEWS[view][2]} <span>${esc(VIEWS[view][0])}</span>`;
+        nav.append(button);
+      }
+    }
+    for (const view of OPS_VIEWS) {
+      if (by(view)) continue;
+      const section = doc.createElement('section');
+      section.id = view;
+      section.className = 'advanced-view';
+      section.hidden = true;
+      section.innerHTML = `<div class="advanced-head"><span class="eyebrow">SIERRA MADRE · OPERACIÓN CRÍTICA</span><h2>${esc(VIEWS[view][0])}</h2><p>${esc(VIEWS[view][1])}</p></div><div id="${view}Body"></div>`;
+      main.append(section);
+    }
+    return true;
+  }
+
+  function openView(view) {
+    const target = String(view || '');
+    if (!Object.prototype.hasOwnProperty.call(VIEWS, target)) {
+      doc.querySelectorAll('.advanced-view').forEach(section => { section.hidden = true; });
+      if (typeof global.navigate === 'function' && global.navigate !== openView) return global.navigate(target);
+      return undefined;
+    }
+    state.view = target;
+    doc.querySelectorAll('.advanced-view').forEach(section => { section.hidden = true; });
+    HISTORICAL_VIEWS.forEach(id => { const el = by(id); if (el) el.hidden = true; });
+    const section = by(target);
+    if (section) section.hidden = false;
+    doc.querySelectorAll('[data-view]').forEach(button => button.classList.toggle('active', button.dataset.view === target));
+    if (by('pageTitle')) by('pageTitle').textContent = VIEWS[target][0];
+    if (by('pageSubtitle')) by('pageSubtitle').textContent = VIEWS[target][1];
+    if (by('crumb')) by('crumb').textContent = VIEWS[target][0];
+    doc.body.dataset.view = target;
+    doc.body.classList.remove('nav-open');
+    render(target);
+  }
+
+  /* ---------------- Contrato de datos ---------------- */
+  async function fetchOps() {
+    if (!global.AUTH?.user) return emptyData();
+    try {
+      const response = await fetch('/api/ops');
+      if (!response || !response.ok) return emptyData(); // 404 u otro fallo => sin datos
+      const payload = await response.json().catch(() => null);
+      if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return emptyData();
+      return payload;
+    } catch (_error) {
+      return emptyData();
+    }
+  }
+
+  async function saveRecord(collection, record) {
+    if (!global.AUTH?.user) throw Error('Se requiere sesión para guardar.');
+    const response = await fetch('/api/ops', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ collection, record })
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response || !response.ok) throw Error((payload && payload.error) || 'No se pudo guardar en /api/ops.');
+    return payload && payload.id ? payload : record;
+  }
+
+  function upsert(collection, record) {
+    if (!record) return;
+    const rows = state.data[collection];
+    if (Array.isArray(rows)) {
+      const index = rows.findIndex(row => row && row.id === record.id);
+      if (index >= 0) rows[index] = record; else rows.push(record);
+    }
+    refreshDerived();
+  }
+
+  function refreshDerived() {
+    state.data.workPermits = C.refreshPermitStates(state.data.workPermits);
+    state.data.recurrences = list(state.data.recurrences);
+    state.alerts = C.buildAlerts(state.data).map(alert => ({
+      ...alert,
+      read: !!state.alertReads[String(alert.dedupeKey || alert.id)]
+    }));
+    state.hasData = COLLECTIONS.some(key => list(state.data[key]).length > 0) || state.alerts.length > 0;
+  }
+
+  async function load() {
+    if (!global.AUTH?.user) { state.loaded = false; return state.data; }
+    const payload = await fetchOps();
+    state.data = emptyData();
+    COLLECTIONS.forEach(key => { state.data[key] = list(payload[key]); });
+    // El estado de lectura es metadato local persistido por el contrato, no un registro inventado.
+    list(payload.alerts).forEach(row => {
+      if (row && (row.dedupeKey || row.id)) state.alertReads[String(row.dedupeKey || row.id)] = row.read !== false;
+    });
+    state.loaded = true;
+    refreshDerived();
+    render();
+    return state.data;
+  }
+
+  function setStatus(view, id, message) {
+    state.messages[view] = String(message || '');
+    const el = by(id);
+    if (el) el.textContent = state.messages[view];
+  }
+  function statusOf(view) { return esc(state.messages[view] || ''); }
+  function emptyState(scope) {
+    return `<p class="report-card ops-empty" role="status">sin datos · ${esc(scope)} El servicio /api/ops no devolvió registros y no se generan datos simulados.</p>`;
+  }
+  function lightFor(status) {
+    const value = String(status || '');
+    if (/no cumple|vencido|suspendido|critica|crítico|rojo/i.test(value)) return 'Rojo';
+    if (/verific|cerrado|cumplido|autorizado|activo|eficaz/i.test(value)) return 'Verde';
+    if (/revision|revisión|investig|evaluacion|evaluación|pendiente/i.test(value)) return 'Amarillo';
+    return 'Gris';
+  }
+
+  /* ---------------- Controles críticos ---------------- */
+  function checklistMarkup(category) {
+    const checks = list(category && category.checks);
+    if (!checks.length) return '<p class="muted">La categoría no define puntos de verificación.</p>';
+    return checks.map((item, index) => {
+      const label = typeof item === 'string' ? item : String(item.label || item.name || 'Control ' + (index + 1));
+      return `<div class="advanced-check"><span>${esc(label)}</span><select name="check-${index}" aria-label="Resultado: ${esc(label)}"><option>Cumple</option><option>No cumple</option><option>No aplica</option></select><input type="text" name="note-${index}" placeholder="Observación"></div>`;
+    }).join('');
+  }
+
+  function controlsMarkup() {
+    const categories = list(C.CONTROL_CATEGORIES);
+    return `<div class="advanced-grid">
+      <form id="opsControlsForm" class="advanced-panel report-card">
+        <h3>Nuevo control crítico</h3>
+        <div class="advanced-form-grid">
+          <label>Categoría *<select name="categoryId" id="opsControlCategory" required>${categories.map(cat => `<option value="${esc(cat.id)}">${esc(cat.name)}</option>`).join('')}</select></label>
+          <label>Departamento *<input name="departmentId" required list="opsControlDepartments"></label>
+          <label>Área<input name="area"></label>
+          <label>Equipo<input name="equipmentId"></label>
+          <label>Supervisor *<input name="supervisor" required value="${esc(actor())}"></label>
+          <label>Fecha *<input name="date" type="date" required value="${esc(today())}"></label>
+          <label>Resultado *<select name="result" required><option>Cumple</option><option>No cumple</option></select></label>
+          <label>Evidencia (nombre o referencia)<input name="evidence" placeholder="Ej. Fotografía / acta"></label>
+          <label>Desviación<textarea name="deviation" rows="2"></textarea></label>
+          <label>Responsable<input name="responsible"></label>
+          <label>Acción correctiva<textarea name="correctiveAction" rows="2"></textarea></label>
+        </div>
+        <datalist id="opsControlDepartments">${list(global.SM_DEPARTMENTS).map(dep => `<option value="${esc(dep.id)}">${esc(dep.name || '')}</option>`).join('')}</datalist>
+        <h4>Lista de verificación</h4>
+        <div id="opsControlChecklist">${checklistMarkup(categories[0])}</div>
+        <div class="advanced-actions"><button type="submit" class="primary" id="opsControlSave">Registrar control</button></div>
+        <p id="opsControlState" class="muted" role="status">${statusOf('opsControls')}</p>
+      </form>
+      <div class="advanced-panel report-card"><h3>Controles registrados</h3><div id="opsControlsList">${controlsListMarkup()}</div></div>
+    </div>`;
+  }
+
+  function controlsListMarkup() {
+    const rows = list(state.data.criticalControls);
+    if (!rows.length) return '<p class="muted">sin datos · No hay controles registrados.</p>';
+    return rows.map(control => {
+      const failed = control.status === 'No cumple';
+      const alert = failed ? C.escalateControl(control) : null;
+      return `<article class="report-card ops-record ${failed ? 'risk-critical' : ''}">
+        <h4>${esc(control.folio || control.id)} · ${esc(control.categoryName || '')}</h4>
+        <p>${esc(control.departmentId || '')} · ${esc(control.area || '')} · ${esc(control.date || '')} · Supervisor: ${esc(control.supervisor || '')}</p>
+        <p><strong>Estado:</strong> <span class="light-${esc(lightFor(control.status))}">${esc(control.status || '')}</span> · <strong>Resultado:</strong> ${esc(control.result || '')} · Incumplimientos: ${esc(control.failedCount || 0)}</p>
+        ${alert ? `<div class="ops-alert-box risk-critical" role="alert"><b>${esc(alert.title)}</b><p>${esc(alert.detail)}</p><p>Prioridad ${esc(alert.priority)} · Destinatario ${esc(alert.recipient)}</p><p>Se requiere verificación documentada antes del cierre.</p></div>` : ''}
+        ${failed ? `<div class="ops-verify"><label>Verificación documentada *<input type="text" data-verify-text="${esc(control.id)}" placeholder="Qué se verificó y quién lo constata"></label><button type="button" class="primary" data-verify-control="${esc(control.id)}">Verificar y cerrar</button></div>` : ''}
+        ${control.verification ? `<p><strong>Verificación:</strong> ${esc(control.verification)} · ${esc(control.verifiedBy || '')}</p>` : ''}
+      </article>`;
+    }).join('');
+  }
+
+  function bindControls(body) {
+    const form = by('opsControlsForm');
+    if (!form) return;
+    const categorySelect = by('opsControlCategory');
+    categorySelect?.addEventListener('change', () => {
+      const box = by('opsControlChecklist');
+      if (box) box.innerHTML = checklistMarkup(C.categoryById(formValue(form, 'categoryId')));
+    });
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      const categoryId = formValue(form, 'categoryId');
+      const category = C.categoryById(categoryId);
+      const checks = list(category && category.checks).map((item, index) => ({
+        label: typeof item === 'string' ? item : String(item.label || item.name || 'Control ' + (index + 1)),
+        result: formValue(form, 'check-' + index) || 'Pendiente',
+        note: formValue(form, 'note-' + index)
+      }));
+      const data = {
+        categoryId, checklist: checks,
+        departmentId: formValue(form, 'departmentId'), area: formValue(form, 'area'),
+        equipmentId: formValue(form, 'equipmentId'), supervisor: formValue(form, 'supervisor'),
+        date: formValue(form, 'date'), result: formValue(form, 'result'),
+        evidence: evidenceFrom(formValue(form, 'evidence')),
+        deviation: formValue(form, 'deviation'), responsible: formValue(form, 'responsible'),
+        correctiveAction: formValue(form, 'correctiveAction'),
+        createdBy: actor(), ownerAccountId: actorId()
+      };
+      const outcome = C.createControl(data, state.data.criticalControls);
+      if (!outcome.ok) { setStatus('opsControls', 'opsControlState', outcome.errors.join('; ')); return; }
+      try {
+        const saved = await saveRecord('criticalControls', outcome.record);
+        upsert('criticalControls', saved);
+        setStatus('opsControls', 'opsControlState', saved.status === 'No cumple'
+          ? `Control ${saved.folio} registrado. Alerta generada: requiere verificación documentada.`
+          : `Control ${saved.folio} registrado.`);
+        render();
+      } catch (error) { setStatus('opsControls', 'opsControlState', error.message); }
+    });
+    body.querySelectorAll('[data-verify-control]').forEach(button => button.addEventListener('click', async () => {
+      const id = button.dataset.verifyControl;
+      const control = list(state.data.criticalControls).find(row => row && row.id === id);
+      if (!control) return;
+      if (!global.confirm('¿Cerrar el control después de documentar la verificación?')) return;
+      const textInput = Array.from(body.querySelectorAll('[data-verify-text]')).find(el => el.dataset.verifyText === id);
+      const outcome = C.verifyControl(control, { text: textInput ? textInput.value : '', verifiedBy: actor() });
+      if (!outcome.ok) { setStatus('opsControls', 'opsControlState', outcome.errors.join('; ')); return; }
+      try {
+        const saved = await saveRecord('criticalControls', outcome.record);
+        upsert('criticalControls', saved);
+        setStatus('opsControls', 'opsControlState', `Control ${saved.folio} verificado y cerrado.`);
+        render();
+      } catch (error) { setStatus('opsControls', 'opsControlState', error.message); }
+    }));
+  }
+
+  /* ---------------- Incidentes ---------------- */
+  function incidentsMarkup() {
+    const types = list(C.INCIDENT_TYPES);
+    const severities = list(C.SEVERITY);
+    return `<div class="advanced-grid">
+      <form id="opsIncidentsForm" class="advanced-panel report-card">
+        <h3>Registrar incidente o casi accidente</h3>
+        <div class="advanced-form-grid">
+          <label>Tipo *<select name="type" required>${types.map(type => `<option value="${esc(type.id)}">${esc(type.name)}</option>`).join('')}</select></label>
+          <label>Severidad<select name="severity">${severities.map(sev => `<option>${esc(sev)}</option>`).join('')}</select></label>
+          <label>Fecha *<input name="date" type="date" required value="${esc(today())}"></label>
+          <label>Departamento *<input name="departmentId" required list="opsIncidentDepartments"></label>
+          <label>Área<input name="area"></label>
+          <label>Clasificación<input name="classification"></label>
+          <label>Responsable<input name="responsible"></label>
+          <label>Evidencia (nombre o referencia)<input name="evidence"></label>
+        </div>
+        <datalist id="opsIncidentDepartments">${list(global.SM_DEPARTMENTS).map(dep => `<option value="${esc(dep.id)}">${esc(dep.name || '')}</option>`).join('')}</datalist>
+        <label>Descripción *<textarea name="description" rows="3" required></textarea></label>
+        <label>Consecuencias<textarea name="consequences" rows="2"></textarea></label>
+        <label>Medidas inmediatas<textarea name="immediateMeasures" rows="2"></textarea></label>
+        <fieldset class="ops-sensitive report-card"><legend>Datos sensibles separados</legend>
+          <p class="muted"><b>Advertencia:</b> los datos médicos y personales <b>no se almacenan en el registro principal</b> del incidente. Solo se conserva una referencia restringida.</p>
+          <label>Diagnóstico (no se guarda en el registro)<input name="diagnostico"></label>
+          <label>Nombre del paciente (no se guarda en el registro)<input name="nombrePaciente"></label>
+        </fieldset>
+        <div class="advanced-actions"><button type="submit" class="primary" id="opsIncidentSave">Registrar incidente</button></div>
+        <p id="opsIncidentState" class="muted" role="status">${statusOf('opsIncidents')}</p>
+      </form>
+      <div class="advanced-panel report-card"><h3>Incidentes registrados</h3><div id="opsIncidentsList">${incidentsListMarkup()}</div></div>
+    </div>`;
+  }
+
+  function incidentsListMarkup() {
+    const rows = list(state.data.incidents);
+    if (!rows.length) return '<p class="muted">sin datos · No hay incidentes registrados.</p>';
+    return rows.map(incident => {
+      const whys = list(incident.investigation?.fiveWhys);
+      return `<article class="report-card ops-record">
+        <h4>${esc(incident.folio || incident.id)} · ${esc(incident.eventType || incident.type || '')}</h4>
+        <p>${esc(incident.date || '')} · ${esc(incident.departmentId || '')} · Severidad: ${esc(incident.severity || '')} · Estado: <span class="light-${esc(lightFor(incident.status))}">${esc(incident.status || '')}</span></p>
+        <p>${esc(incident.description || '')}</p>
+        ${incident.sensitiveRef ? `<p class="muted">Datos sensibles: referencia restringida ${esc(incident.sensitiveRef.id)} (no se almacenan en este registro).</p>` : ''}
+        <div class="ops-investigation" data-incident-whys="${esc(incident.id)}">
+          <h4>Por qué (5 whys)</h4>
+          ${whys.length ? `<ol>${whys.map(why => `<li>${esc(why)}</li>`).join('')}</ol>` : ''}
+          <div class="advanced-form-grid">${[0,1,2,3,4].map(index => `<label>Respuesta ${index + 1}<input type="text" data-why="${index}"></label>`).join('')}</div>
+          <button type="button" class="secondary" data-incident-whys-save="${esc(incident.id)}">Guardar 5 whys</button>
+        </div>
+        <div class="ops-investigation" data-incident-tree="${esc(incident.id)}">
+          <h4>Árbol causal</h4>
+          ${list(incident.investigation?.causalTree).length ? `<ul>${list(incident.investigation.causalTree).map(node => `<li>${esc(node.label)}</li>`).join('')}</ul>` : ''}
+          <label>Nodo causal<input type="text" data-tree-label placeholder="Causa raíz"></label>
+          <label>Nodo padre (opcional)<input type="text" data-tree-parent placeholder="Id del nodo padre"></label>
+          <button type="button" class="secondary" data-incident-tree-save="${esc(incident.id)}">Agregar nodo</button>
+        </div>
+        <div class="ops-investigation" data-incident-action="${esc(incident.id)}">
+          <h4>Acción correctiva vinculada</h4>
+          ${list(incident.correctiveActions).length ? `<ul>${list(incident.correctiveActions).map(action => `<li>${esc(action.description)} · ${esc(action.status || '')}</li>`).join('')}</ul>` : ''}
+          <label>Descripción<input type="text" data-action-description></label>
+          <label>Responsable<input type="text" data-action-responsible></label>
+          <label>Compromiso<input type="date" data-action-due></label>
+          <button type="button" class="secondary" data-incident-action-save="${esc(incident.id)}">Vincular acción</button>
+        </div>
+        <div class="ops-investigation">
+          <h4>Verificación de eficacia</h4>
+          <p class="muted">Estado: ${esc(incident.efficacyVerification?.state || 'Ejecutada')}</p>
+          <label>Constancia de verificación<input type="text" data-efficacy-text></label>
+          <button type="button" class="primary" data-incident-efficacy="${esc(incident.id)}">Verificar y cerrar</button>
+        </div>
+      </article>`;
+    }).join('');
+  }
+
+  function bindIncidents(body) {
+    const form = by('opsIncidentsForm');
+    if (!form) return;
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      const data = {
+        type: formValue(form, 'type'), date: formValue(form, 'date'),
+        departmentId: formValue(form, 'departmentId'), area: formValue(form, 'area'),
+        description: formValue(form, 'description'), classification: formValue(form, 'classification'),
+        severity: formValue(form, 'severity'), consequences: formValue(form, 'consequences'),
+        immediateMeasures: formValue(form, 'immediateMeasures'), responsible: formValue(form, 'responsible'),
+        evidence: evidenceFrom(formValue(form, 'evidence')),
+        diagnostico: formValue(form, 'diagnostico'), nombrePaciente: formValue(form, 'nombrePaciente'),
+        createdBy: actor(), ownerAccountId: actorId()
+      };
+      const outcome = C.createIncident(data, state.data.incidents);
+      if (!outcome.ok) { setStatus('opsIncidents', 'opsIncidentState', outcome.errors.join('; ')); return; }
+      try {
+        const saved = await saveRecord('incidents', outcome.record);
+        upsert('incidents', saved);
+        const sensitiveNote = outcome.sensitiveRef ? ` Referencia sensible restringida ${outcome.sensitiveRef.id}.` : '';
+        setStatus('opsIncidents', 'opsIncidentState', `Incidente ${saved.folio} registrado sin datos médicos/personales en el registro principal.${sensitiveNote}`);
+        render();
+      } catch (error) { setStatus('opsIncidents', 'opsIncidentState', error.message); }
+    });
+
+    const incidentById = id => list(state.data.incidents).find(row => row && row.id === id);
+    const applyIncident = async (id, outcome, message) => {
+      if (!outcome.ok) { setStatus('opsIncidents', 'opsIncidentState', outcome.errors.join('; ')); return; }
+      try {
+        const saved = await saveRecord('incidents', outcome.record);
+        upsert('incidents', saved);
+        setStatus('opsIncidents', 'opsIncidentState', message(saved));
+        render();
+      } catch (error) { setStatus('opsIncidents', 'opsIncidentState', error.message); }
+    };
+
+    body.querySelectorAll('[data-incident-whys-save]').forEach(button => button.addEventListener('click', () => {
+      const incident = incidentById(button.dataset.incidentWhysSave);
+      if (!incident) return;
+      const box = Array.from(body.querySelectorAll('[data-incident-whys]')).find(el => el.dataset.incidentWhys === incident.id);
+      const answers = box ? Array.from(box.querySelectorAll('[data-why]')).sort((a, b) => Number(a.dataset.why) - Number(b.dataset.why)).map(input => input.value) : [];
+      applyIncident(incident.id, C.addFiveWhys(incident, answers), saved => `5 whys registrados en ${saved.folio}.`);
+    }));
+    body.querySelectorAll('[data-incident-tree-save]').forEach(button => button.addEventListener('click', () => {
+      const incident = incidentById(button.dataset.incidentTreeSave);
+      if (!incident) return;
+      const box = Array.from(body.querySelectorAll('[data-incident-tree]')).find(el => el.dataset.incidentTree === incident.id);
+      const label = box?.querySelector('[data-tree-label]')?.value || '';
+      const parentId = box?.querySelector('[data-tree-parent]')?.value || '';
+      applyIncident(incident.id, C.addCausalTree(incident, [{ label, parentId, kind: 'causa' }]), saved => `Árbol causal actualizado en ${saved.folio}.`);
+    }));
+    body.querySelectorAll('[data-incident-action-save]').forEach(button => button.addEventListener('click', () => {
+      const incident = incidentById(button.dataset.incidentActionSave);
+      if (!incident) return;
+      const box = Array.from(body.querySelectorAll('[data-incident-action]')).find(el => el.dataset.incidentAction === incident.id);
+      const action = {
+        description: box?.querySelector('[data-action-description]')?.value || '',
+        responsible: box?.querySelector('[data-action-responsible]')?.value || '',
+        dueDate: box?.querySelector('[data-action-due]')?.value || '',
+        createdBy: actor()
+      };
+      applyIncident(incident.id, C.linkIncidentAction(incident, action), saved => `Acción vinculada a ${saved.folio}.`);
+    }));
+    body.querySelectorAll('[data-incident-efficacy]').forEach(button => button.addEventListener('click', () => {
+      const incident = incidentById(button.dataset.incidentEfficacy);
+      if (!incident) return;
+      if (!global.confirm('¿Cerrar el incidente después de verificar la eficacia de las acciones?')) return;
+      const text = button.parentElement?.querySelector('[data-efficacy-text]')?.value || '';
+      applyIncident(incident.id, C.verifyIncidentEfficacy(incident, { text, verifiedBy: actor() }), saved => `Eficacia verificada en ${saved.folio}: ${saved.efficacyVerification.state}.`);
+    }));
+  }
+
+  /* ---------------- Permisos de trabajo ---------------- */
+  function permitDisplay(permit) {
+    if (C.isPermitActive(permit)) return { label: 'VIGENTE', light: 'Verde' };
+    if (permit.status === 'Suspendido') return { label: 'SUSPENDIDO · NO VIGENTE', light: 'Rojo' };
+    if (permit.status === 'Vencido') return { label: 'VENCIDO · NO VIGENTE', light: 'Rojo' };
+    if (permit.status === 'Autorizado') return { label: 'AUTORIZADO FUERA DE VIGENCIA · NO VIGENTE', light: 'Rojo' };
+    return { label: String(permit.status || 'Borrador'), light: lightFor(permit.status) };
+  }
+
+  function permitsMarkup() {
+    const departments = list(global.SM_DEPARTMENTS);
+    return `<div class="advanced-panel report-card">
+      <h3>Personal competente designado</h3>
+      <label>Ids de cuenta autorizados (separados por coma)<input id="opsAuthorizers" value="${esc(state.authorizers.join(', '))}" placeholder="Vacío = nadie puede autorizar"></label>
+      <p class="muted">Lista configurable en <code>state.authorizers</code>. Vacío: ninguna autorización es válida.</p>
+    </div>
+    <div class="advanced-grid">
+      <form id="opsPermitForm" class="advanced-panel report-card">
+        <h3>Nuevo permiso de trabajo</h3>
+        <div class="advanced-form-grid">
+          <label>Actividad *<input name="activity" required></label>
+          <label>Departamento *<input name="departmentId" required list="opsPermitDepartments"></label>
+          <label>Ubicación *<input name="location" required></label>
+          <label>Responsable *<input name="responsible" required></label>
+          <label>Cuadrilla (nombres separados por coma)<input name="crew"></label>
+          <label>Peligros (separados por coma)<input name="hazards"></label>
+          <label>Medidas de control (separadas por coma)<input name="controls"></label>
+          <label>EPP (separado por coma)<input name="ppe"></label>
+          <label>Vigencia desde *<input name="validFrom" type="date" required value="${esc(today())}"></label>
+          <label>Vigencia hasta *<input name="validUntil" type="date" required value="${esc(today())}"></label>
+          <label>Revisado por<input name="reviewer"></label>
+          <label>Rol de quien revisa<input name="reviewRole"></label>
+        </div>
+        <datalist id="opsPermitDepartments">${departments.map(dep => `<option value="${esc(dep.id)}">${esc(dep.name || '')}</option>`).join('')}</datalist>
+        <label>Observaciones<textarea name="observations" rows="2"></textarea></label>
+        <p class="muted"><b>constancia de revisión — no firma electrónica.</b> La autorización requiere personal competente designado y constancia de revisión documentada.</p>
+        <div class="advanced-actions"><button type="submit" class="primary" id="opsPermitSave">Registrar permiso</button></div>
+        <p id="opsPermitState" class="muted" role="status">${statusOf('opsPermits')}</p>
+      </form>
+      <div class="advanced-panel report-card"><h3>Permisos registrados</h3><div id="opsPermitsList">${permitsListMarkup()}</div></div>
+    </div>`;
+  }
+
+  function permitsListMarkup() {
+    const rows = list(state.data.workPermits);
+    if (!rows.length) return '<p class="muted">sin datos · No hay permisos registrados.</p>';
+    return rows.map(permit => {
+      const display = permitDisplay(permit);
+      return `<article class="report-card ops-record" data-permit-row="${esc(permit.id)}">
+        <h4>${esc(permit.folio || permit.id)} · ${esc(permit.activity || '')}</h4>
+        <p>${esc(permit.departmentId || '')} · ${esc(permit.location || '')} · Responsable: ${esc(permit.responsible || '')}</p>
+        <p>Vigencia: ${esc(permit.validFrom || '')} a ${esc(permit.validUntil || '')}</p>
+        <p><strong>Estado:</strong> <span class="light-${esc(display.light)}">${esc(display.label)}</span></p>
+        ${permit.authorization ? `<p class="muted">Autorizado por ${esc(permit.authorization.approver)} · constancia de revisión — no firma electrónica.</p>` : ''}
+        ${permit.suspension ? `<p class="muted">Suspendido: ${esc(permit.suspension.reason || '')}</p>` : ''}
+        <div class="ops-permit-actions">
+          <button type="button" class="secondary" data-permit-submit="${esc(permit.id)}">Enviar a revisión</button>
+          <label>Id del autorizador<input type="text" data-permit-authorizer placeholder="Id de cuenta designada"></label>
+          <button type="button" class="primary" data-permit-authorize="${esc(permit.id)}">Autorizar</button>
+          <label>Motivo de suspensión<input type="text" data-permit-reason placeholder="Motivo"></label>
+          <button type="button" class="secondary" data-permit-suspend="${esc(permit.id)}">Suspender</button>
+          <button type="button" class="secondary" data-permit-close="${esc(permit.id)}">Cerrar</button>
+        </div>
+      </article>`;
+    }).join('');
+  }
+
+  function bindPermits(body) {
+    const config = by('opsAuthorizers');
+    config?.addEventListener('input', () => { state.authorizers = csv(config.value); });
+    config?.addEventListener('change', () => { state.authorizers = csv(config.value); });
+
+    const form = by('opsPermitForm');
+    form?.addEventListener('submit', async event => {
+      event.preventDefault();
+      const reviewer = formValue(form, 'reviewer');
+      const data = {
+        activity: formValue(form, 'activity'), departmentId: formValue(form, 'departmentId'),
+        location: formValue(form, 'location'), responsible: formValue(form, 'responsible'),
+        crew: csv(formValue(form, 'crew')),
+        hazards: csv(formValue(form, 'hazards')).map(description => ({ description, risk: 'Media' })),
+        controls: csv(formValue(form, 'controls')), ppe: csv(formValue(form, 'ppe')),
+        validFrom: formValue(form, 'validFrom'), validUntil: formValue(form, 'validUntil'),
+        observations: formValue(form, 'observations'),
+        reviewStatements: reviewer ? [{ reviewer, role: formValue(form, 'reviewRole'), at: today() }] : [],
+        createdBy: actor(), ownerAccountId: actorId()
+      };
+      const outcome = C.createPermit(data, state.data.workPermits);
+      if (!outcome.ok) { setStatus('opsPermits', 'opsPermitState', outcome.errors.join('; ')); return; }
+      try {
+        const saved = await saveRecord('workPermits', outcome.record);
+        upsert('workPermits', saved);
+        setStatus('opsPermits', 'opsPermitState', `Permiso ${saved.folio} registrado como borrador. constancia de revisión — no firma electrónica.`);
+        render();
+      } catch (error) { setStatus('opsPermits', 'opsPermitState', error.message); }
+    });
+
+    const permitById = id => list(state.data.workPermits).find(row => row && row.id === id);
+    const applyPermit = async (id, outcome, message) => {
+      if (!outcome.ok) { setStatus('opsPermits', 'opsPermitState', outcome.errors.join('; ')); return outcome; }
+      try {
+        const saved = await saveRecord('workPermits', outcome.record);
+        upsert('workPermits', saved);
+        setStatus('opsPermits', 'opsPermitState', message(saved));
+        render();
+      } catch (error) { setStatus('opsPermits', 'opsPermitState', error.message); }
+      return outcome;
+    };
+
+    body.querySelectorAll('[data-permit-submit]').forEach(button => button.addEventListener('click', () => {
+      const permit = permitById(button.dataset.permitSubmit);
+      if (permit) applyPermit(permit.id, C.submitPermit(permit), saved => `Permiso ${saved.folio} enviado a revisión.`);
+    }));
+    body.querySelectorAll('[data-permit-authorize]').forEach(button => button.addEventListener('click', () => {
+      const permit = permitById(button.dataset.permitAuthorize);
+      if (!permit) return;
+      const row = Array.from(body.querySelectorAll('[data-permit-row]')).find(el => el.dataset.permitRow === permit.id);
+      const approver = row?.querySelector('[data-permit-authorizer]')?.value || '';
+      applyPermit(permit.id, C.authorizePermit(permit, approver, state.authorizers), saved => `Permiso ${saved.folio} autorizado por ${saved.authorization.approver}. constancia de revisión — no firma electrónica.`);
+    }));
+    body.querySelectorAll('[data-permit-suspend]').forEach(button => button.addEventListener('click', () => {
+      const permit = permitById(button.dataset.permitSuspend);
+      if (!permit) return;
+      const row = Array.from(body.querySelectorAll('[data-permit-row]')).find(el => el.dataset.permitRow === permit.id);
+      const reason = row?.querySelector('[data-permit-reason]')?.value || '';
+      applyPermit(permit.id, C.suspendPermit(permit, reason), saved => `Permiso ${saved.folio} suspendido: ya no se muestra como vigente.`);
+    }));
+    body.querySelectorAll('[data-permit-close]').forEach(button => button.addEventListener('click', () => {
+      const permit = permitById(button.dataset.permitClose);
+      if (!permit || !global.confirm('¿Cerrar el permiso de trabajo?')) return;
+      applyPermit(permit.id, C.closePermit(permit), saved => `Permiso ${saved.folio} cerrado.`);
+    }));
+  }
+
+  /* ---------------- Contratistas ---------------- */
+  function contractorsMarkup() {
+    const alertRows = C.contractorAlerts(state.data.contractors);
+    const statuses = list(C.CONTRACTOR_STATES);
+    return `<div class="advanced-grid">
+      <form id="opsContractorForm" class="advanced-panel report-card">
+        <h3>Registrar contratista</h3>
+        <div class="advanced-form-grid">
+          <label>Nombre *<input name="name" required></label>
+          <label>Identificador *<input name="identifier" required></label>
+          <label>Responsable *<input name="responsible" required></label>
+          <label>Departamento *<input name="departmentId" required></label>
+          <label>Estado<select name="status">${statuses.map(status => `<option>${esc(status)}</option>`).join('')}</select></label>
+          <label>Personal autorizado (id:rol, separado por coma)<input name="authorizedPersonnel" placeholder="CT-1:Supervisor"></label>
+          <label>Competencias requeridas (separadas por coma)<input name="requiredCompetencies"></label>
+          <label>Documentos (nombre|vigencia, separados por coma)<input name="documents" placeholder="Seguro|2027-01-31"></label>
+          <label>Capacitaciones (nombre|vigencia, separadas por coma)<input name="trainings" placeholder="Inducción|2027-01-31"></label>
+        </div>
+        <div class="advanced-actions"><button type="submit" class="primary" id="opsContractorSave">Registrar contratista</button></div>
+        <p id="opsContractorState" class="muted" role="status">${statusOf('opsContractors')}</p>
+      </form>
+      <div class="advanced-panel report-card">
+        <h3>Contratistas registrados</h3>
+        <div id="opsContractorsList">${contractorsListMarkup()}</div>
+        <h4>Alertas de documentos y capacitaciones</h4>
+        <div id="opsContractorAlerts">${alertRows.length ? `<ul class="advanced-alerts">${alertRows.map(alert => `<li><b>${esc(alert.title)}</b> ${esc(alert.detail)} · ${esc(alert.priority)}</li>`).join('')}</ul>` : '<p class="muted">sin datos · No hay vigencias próximas o vencidas.</p>'}</div>
+      </div>
+    </div>`;
+  }
+
+  function contractorsListMarkup() {
+    const rows = list(state.data.contractors);
+    if (!rows.length) return '<p class="muted">sin datos · No hay contratistas registrados.</p>';
+    return rows.map(contractor => `<article class="report-card ops-record">
+      <h4>${esc(contractor.name || '')} · ${esc(contractor.identifier || '')}</h4>
+      <p>${esc(contractor.departmentId || '')} · Responsable: ${esc(contractor.responsible || '')} · Estado: <span class="light-${esc(lightFor(contractor.status))}">${esc(contractor.status || '')}</span></p>
+      <p>Datos personales minimizados: ${contractor.minimizedPersonalData ? 'sí' : 'no'}</p>
+      ${['documents','trainings'].map(kind => list(contractor[kind]).length ? `<p><b>${kind === 'documents' ? 'Documentos' : 'Capacitaciones'}:</b> ${list(contractor[kind]).map(item => `${esc(item.name)} (${esc(item.validUntil || 'sin vigencia')}) · ${esc(item.status || '')}`).join(' · ')}</p>` : '').join('')}
+    </article>`).join('');
+  }
+
+  function bindContractors(body) {
+    const form = by('opsContractorForm');
+    if (!form) return;
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      const parseDated = value => csv(value).map(item => {
+        const [name, validUntil] = item.split('|').map(part => part.trim());
+        return { name, validUntil: validUntil || '' };
+      });
+      const data = {
+        name: formValue(form, 'name'), identifier: formValue(form, 'identifier'),
+        responsible: formValue(form, 'responsible'), departmentId: formValue(form, 'departmentId'),
+        status: formValue(form, 'status'),
+        authorizedPersonnel: csv(formValue(form, 'authorizedPersonnel')).map(item => {
+          const [id, role] = item.split(':').map(part => part.trim());
+          return { id, role: role || '' };
+        }),
+        requiredCompetencies: csv(formValue(form, 'requiredCompetencies')),
+        documents: parseDated(formValue(form, 'documents')),
+        trainings: parseDated(formValue(form, 'trainings')),
+        createdBy: actor(), ownerAccountId: actorId()
+      };
+      const outcome = C.createContractor(data, state.data.contractors);
+      if (!outcome.ok) { setStatus('opsContractors', 'opsContractorState', outcome.errors.join('; ')); return; }
+      try {
+        const saved = await saveRecord('contractors', outcome.record);
+        upsert('contractors', saved);
+        setStatus('opsContractors', 'opsContractorState', `Contratista ${saved.name} registrado.`);
+        render();
+      } catch (error) { setStatus('opsContractors', 'opsContractorState', error.message); }
+    });
+  }
+
+  /* ---------------- Alertas ---------------- */
+  function alertsMarkup() {
+    if (!state.alerts.length) return '<p class="muted">sin datos · No hay alertas derivadas de registros reales.</p>';
+    return `<div class="advanced-table-wrap"><table><thead><tr><th>Prioridad</th><th>Alerta</th><th>Destinatario</th><th>Lectura</th><th>Acción</th></tr></thead><tbody>${state.alerts.map(alert => `<tr>
+      <td><span class="light-${esc(lightFor(alert.priority))}">${esc(alert.priority || '')}</span></td>
+      <td><b>${esc(alert.title || '')}</b><br><small>${esc(alert.detail || '')}</small></td>
+      <td>${esc(alert.recipient || '')}</td>
+      <td>${alert.read ? 'Leída' : 'No leída'}</td>
+      <td><button type="button" class="link-button" data-alert-read="${esc(alert.id)}">${alert.read ? 'Leída' : 'marcar leído'}</button></td>
+    </tr>`).join('')}</tbody></table></div>`;
+  }
+
+  function bindAlerts(body) {
+    body.querySelectorAll('[data-alert-read]').forEach(button => button.addEventListener('click', async () => {
+      const alert = state.alerts.find(row => row && row.id === button.dataset.alertRead);
+      if (!alert || alert.read) return;
+      const key = String(alert.dedupeKey || alert.id);
+      state.alertReads[key] = true; // mutación local inmediata
+      alert.read = true;
+      render();
+      try {
+        await saveRecord('alerts', { id: alert.id, dedupeKey: key, read: true, markedAt: new Date().toISOString(), markedBy: actor() });
+      } catch (_error) {
+        setStatus('opsAlerts', 'opsAlertState', 'Lectura registrada localmente; no se pudo persistir en /api/ops.');
+      }
+    }));
+  }
+
+  /* ---------------- Tablero ---------------- */
+  function barsMarkup(name, rows) {
+    const max = Math.max(1, ...rows.map(row => num(row.value)));
+    const items = rows.length
+      ? rows.map(row => `<div class="advanced-bar" role="listitem"><span>${esc(row.label)}</span><i style="width:${Math.max(2, num(row.value) / max * 100)}%" aria-hidden="true"></i><b>${esc(row.value)}</b></div>`).join('')
+      : '<div class="advanced-bar" role="listitem"><span class="muted">sin datos · Sin valores para este indicador.</span><b>0</b></div>';
+    return `<div class="advanced-bars" role="list" aria-label="${esc(name)}">${items}</div>`;
+  }
+
+  function chartRows(key, raw) {
+    if (Array.isArray(raw)) {
+      return raw.map(item => ({
+        label: `${item.status === 'Sospechosa' ? 'Sospechosa — requiere confirmación humana' : String(item.status || 'Sospechosa')} · ${item.departmentId || ''}`,
+        value: item.similarity ?? 1
+      }));
+    }
+    return Object.entries(raw && typeof raw === 'object' ? raw : {}).map(([label, value]) => ({ label, value }));
+  }
+
+  function recurrenceSuspects() {
+    const stored = list(state.data.recurrences).filter(row => row && row.id);
+    const decided = new Set(stored.map(row => String(row.id)));
+    const explicit = stored.filter(row => row.status === 'Sospechosa');
+    const findings = list(state.data.findings);
+    const incidents = list(state.data.incidents).map(incident => ({ ...incident, equipmentId: incident.equipmentId || incident.area || '' }));
+    const detected = C.detectRecurrences([...findings, ...incidents]).filter(row => !decided.has(String(row.id)));
+    return [...explicit, ...detected];
+  }
+
+  function dashboardMarkup() {
+    const kpis = C.computeOpsKpis(state.data) || {};
+    const charts = C.opsChartData(state.data) || {};
+    const cards = KPI_KEYS.map(key => {
+      const label = KPI_LABELS[key] || key;
+      const formula = (kpis.formulas && kpis.formulas[key]) || (C.KPI_FORMULAS_OPS && C.KPI_FORMULAS_OPS[key]) || '';
+      const value = kpis[key] ?? 0;
+      return `<article class="advanced-kpi" tabindex="0" title="${esc(formula)}" aria-label="${esc(label)}: ${esc(value)}. Fórmula: ${esc(formula)}"><small>${esc(label)} <span aria-hidden="true" title="${esc(formula)}">ⓘ</span></small><strong>${esc(value)}</strong></article>`;
+    }).join('');
+    const chartCards = CHART_KEYS.map(key => `<div class="advanced-panel"><h3>${esc(CHART_LABELS[key] || key)}</h3>${barsMarkup(CHART_LABELS[key] || key, chartRows(key, charts[key]))}</div>`).join('');
+    const suspects = recurrenceSuspects();
+    const suspectsHtml = suspects.length ? suspects.map(suspect => `<article class="report-card ops-recurrence">
+      <p><b>Sospechosa — requiere confirmación humana</b> · Similitud ${esc(suspect.similarity)} · ${esc(suspect.earlier?.folio || '')} / ${esc(suspect.later?.folio || '')}</p>
+      <p class="muted">${esc(suspect.note || 'Coincidencia textual y temporal; no constituye reincidencia confirmada.')}</p>
+      <div class="advanced-actions"><button type="button" class="primary" data-rec-confirm="${esc(suspect.id)}">Confirmar</button><button type="button" class="secondary" data-rec-dismiss="${esc(suspect.id)}">Descartar</button></div>
+    </article>`).join('') : '<p class="muted">sin datos · No hay pares sospechosos.</p>';
+    return `<section class="advanced-panel"><h3>Indicadores de operación crítica</h3><div class="advanced-kpis">${cards}</div><p class="muted">Cada indicador muestra su fórmula en el tooltip. Fuente: ${esc(kpis.source || 'datos entregados por /api/ops')}</p></section>
+      <div class="advanced-grid">${chartCards}</div>
+      <section class="advanced-panel"><h3>Reincidencias sospechosas</h3>${suspectsHtml}<p id="opsDashboardState" class="muted" role="status">${statusOf('opsDashboard')}</p></section>`;
+  }
+
+  function bindDashboard(body) {
+    const apply = async (id, accepted) => {
+      const suspect = recurrenceSuspects().find(row => row && row.id === id) || list(state.data.recurrences).find(row => row && row.id === id);
+      if (!suspect) return;
+      if (!global.confirm(accepted ? '¿Confirmar esta reincidencia? La decisión es humana.' : '¿Descartar esta sospecha de reincidencia?')) return;
+      const outcome = C.confirmRecurrence(suspect, actor(), accepted);
+      if (!outcome.ok) { setStatus('opsDashboard', 'opsDashboardState', outcome.errors.join('; ')); return; }
+      try {
+        const saved = await saveRecord('recurrences', outcome.suspect);
+        upsert('recurrences', saved);
+        setStatus('opsDashboard', 'opsDashboardState', `Sospecha ${saved.id}: ${saved.status}.`);
+        render();
+      } catch (error) { setStatus('opsDashboard', 'opsDashboardState', error.message); }
+    };
+    body.querySelectorAll('[data-rec-confirm]').forEach(button => button.addEventListener('click', () => apply(button.dataset.recConfirm, true)));
+    body.querySelectorAll('[data-rec-dismiss]').forEach(button => button.addEventListener('click', () => apply(button.dataset.recDismiss, false)));
+  }
+
+  /* ---------------- Render ---------------- */
+  function render(view) {
+    const target = view || state.view || 'opsDashboard';
+    state.view = target;
+    const body = by(target + 'Body');
+    if (!body) return;
+    if (!state.loaded) {
+      body.innerHTML = '<p class="report-card" role="status">Cargando datos de operación crítica…</p>';
+      return;
+    }
+    const note = state.hasData ? '' : emptyState('No hay registros disponibles.');
+    switch (target) {
+      case 'opsControls': body.innerHTML = note + controlsMarkup(); bindControls(body); break;
+      case 'opsIncidents': body.innerHTML = note + incidentsMarkup(); bindIncidents(body); break;
+      case 'opsPermits': body.innerHTML = note + permitsMarkup(); bindPermits(body); break;
+      case 'opsContractors': body.innerHTML = note + contractorsMarkup(); bindContractors(body); break;
+      case 'opsAlerts': body.innerHTML = note + `<div class="advanced-panel report-card"><h3>Alertas derivadas de registros</h3>${alertsMarkup()}<p id="opsAlertState" class="muted" role="status">${statusOf('opsAlerts')}</p></div>`; bindAlerts(body); break;
+      case 'opsDashboard': body.innerHTML = note + dashboardMarkup(); bindDashboard(body); break;
+      default: break;
+    }
+  }
+
+  /* ---------------- Arranque con puerta de autenticación ---------------- */
+  function start() {
+    if (!ensureShell()) return;
+    doc.addEventListener('click', event => {
+      const button = event.target?.closest?.('[data-view^="ops"]');
+      if (button && String(button.dataset.view || '').startsWith('ops')) openView(button.dataset.view);
+    });
+    if (global.AUTH?.user) { load(); return; }
+    // La portada pública no debe consultar /api/ sin sesión (GitHub Pages devuelve 404).
+    let waited = 0;
+    const wait = global.setInterval(() => {
+      if (global.AUTH?.user || ++waited > 200) {
+        global.clearInterval(wait);
+        if (global.AUTH?.user) load();
+      }
+    }, 300);
+    global.addEventListener('sm:auth', () => { global.clearInterval(wait); load(); }, { once: true });
+  }
+  if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', start, { once: true }); else start();
+
+  global.SMSafetyOpsUI = { state, load, render, navigate: openView, openView };
+})(globalThis);

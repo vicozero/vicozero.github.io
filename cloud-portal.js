@@ -121,6 +121,59 @@ export async function connectPortal(app,user,perms,database=null){
      const method=(init.method||'GET').toUpperCase(),body=init.body?JSON.parse(init.body):{};
      if(col==='me')return response({user:me});
      if(col==='directory')return response((await currentDirectory()).map(u=>({id:u.id,name:u.name,unit:u.unit||'',departmentId:u.departmentId||departmentOf(u)||'',role:u.role})));
+     if(col==='ops'){
+       // Contrato agregado de OPERACION CRITICA. Las cinco colecciones nuevas
+       // se leen con el mismo alcance de unidad que el resto del portal.
+       const opsKinds=['criticalControls','incidents','workPermits','contractors','maintenanceHandoffs'];
+       if(method==='GET'){
+         const data={};
+         for(const name of [...opsKinds,'findings','actions','plans','reports']){
+           try{data[name]=await list(name);}catch(_error){data[name]=[];}
+         }
+         try{data.recurrences=await list('recurrenceConfirmations');}catch(_error){data.recurrences=[];}
+         try{
+           const reads=await getDoc(doc(db,'opsAlertReads',me.id));
+           const items=reads.exists()&&reads.data().items&&typeof reads.data().items==='object'?reads.data().items:{};
+           data.alerts=Object.entries(items).map(([key,value])=>({id:String(value&&value.id||key),dedupeKey:key,read:!value||value.read!==false}));
+         }catch(_error){data.alerts=[];}
+         return response(data);
+       }
+       if(method!=='POST')return response({error:'Metodo no permitido.'},405);
+       const target=String(body.collection||'');
+       const opsRecord=body.record&&typeof body.record==='object'?body.record:{};
+       if(target==='alerts'){
+         const key=String(opsRecord.dedupeKey||opsRecord.id||'');
+         if(!key)throw Error('La alerta requiere identificador.');
+         const reference=doc(db,'opsAlertReads',me.id);
+         await runTransaction(db,async tx=>{
+           const snap=await tx.get(reference);
+           const items=snap.exists()&&snap.data().items&&typeof snap.data().items==='object'?{...snap.data().items}:{};
+           items[key]={id:String(opsRecord.id||key),dedupeKey:key,read:opsRecord.read!==false,markedAt:new Date().toISOString(),markedBy:me.id};
+           tx.set(reference,{items,updatedAt:serverTimestamp()});
+         });
+         return response({...opsRecord,id:String(opsRecord.id||key),dedupeKey:key,read:opsRecord.read!==false});
+       }
+       if(!isAdmin&&!me.permissions.ops_critical)return response({error:'Se requiere permiso explicito de operacion critica.'},403);
+       const collectionName=target==='recurrences'?'recurrenceConfirmations':target;
+       if(![...opsKinds,'recurrenceConfirmations'].includes(collectionName))throw Error('Coleccion de operacion critica invalida.');
+       const recordId=String(opsRecord.id||crypto.randomUUID());
+       if(!recordId||recordId.includes('/'))throw Error('Identificador invalido.');
+       const reference=doc(db,collectionName,recordId);
+       const saved=await runTransaction(db,async tx=>{
+         const prior=await tx.get(reference),old=prior.exists()?prior.data():null;
+         if(old&&!isAdmin&&old.ownerAccountId!==me.id)throw Error('No tienes acceso a este registro.');
+         const now=serverTimestamp();
+         const resolvedDepartment=opsRecord.departmentId?(departmentId(opsRecord.departmentId)||String(opsRecord.departmentId)):departmentOf(opsRecord);
+         const next={...opsRecord,id:recordId,ownerAccountId:old&&old.ownerAccountId||me.id,createdBy:old&&old.createdBy||me.id,
+           createdAt:old&&old.createdAt||now,updatedAt:now,updatedBy:me.name,revision:(old&&old.revision||0)+1};
+         if(resolvedDepartment)next.departmentId=resolvedDepartment;
+         for(const key of Object.keys(next))if(next[key]===undefined)delete next[key];
+         tx.set(reference,next);
+         tx.set(doc(db,'auditTrail',crypto.randomUUID()),{actorUid:me.id,actorName:me.name,event:collectionName+'.'+(old?'update':'create'),targetCollection:collectionName,targetId:recordId,before:old?JSON.stringify(old).slice(0,50000):'',after:JSON.stringify(opsRecord).slice(0,50000),createdAt:serverTimestamp()});
+         return next;
+       });
+       return response(saved);
+     }
      if(col==='users'){
        if(!isAdmin)return response({error:'Permiso administrativo requerido.'},403);
        if(method==='GET')return response((await getDocs(collection(db,'profiles'))).docs.map(d=>({...d.data(),id:d.id,isOwner:d.id===principalUid})));
@@ -233,16 +286,19 @@ export async function connectPortal(app,user,perms,database=null){
         if(method==='GET'){const rows=await list(col);return response(id?rows.find(row=>row.id===id)||null:rows);}
         if(!['PUT','POST'].includes(method))return response({error:'Método no permitido.'},405);
         if(!isAdmin&&!(me.permissions.edit_reports||me.permissions.edit_actions||me.permissions.send_notices))throw Error('Sin permiso para esta colección.');
-        const recordId=id||body.id||crypto.randomUUID();
+        // Los hallazgos usan un ID determinista derivado de su clave de deduplicación.
+        // Así un reintento apunta al mismo documento sin leer toda la colección:
+        // una lectura de lista dentro de la transacción es denegada por las reglas
+        // para operadores sin view_all (el client no puede filtrar una consulta
+        // para convencer a Firestore Rules).
+        const dedupeKeyFor=value=>String(value||[body.sourceReportId||'',body.checkIndex??'',String(body.findingType||'').trim().toLowerCase()].join('|'));
+        const stableHash=value=>{let h=2166136261;for(const ch of String(value)){h^=ch.charCodeAt(0);h=Math.imul(h,16777619);}return (h>>>0).toString(36);};
+        let recordId=id||body.id||crypto.randomUUID();
+        if(col==='findings'&&!id&&!body.id)recordId='fd-'+stableHash(dedupeKeyFor(body.dedupeKey));
         if(typeof recordId!=='string'||!recordId||recordId.includes('/'))throw Error('Identificador inválido.');
         const reference=doc(db,col,recordId);
         const saved=await runTransaction(db,async tx=>{
           const prior=await tx.get(reference),old=prior.exists()?prior.data():null;
-          if(col==='findings'&&!old){
-            const key=String(body.dedupeKey||[body.sourceReportId||'',body.checkIndex??'',String(body.findingType||'').trim().toLowerCase()].join('|'));
-            const existing=(await tx.get(collection(db,col))).docs.find(d=>String(d.data().dedupeKey||'')===key);
-            if(existing)throw Error('El hallazgo ya fue registrado para este control.');
-          }
           const record=clean({...body,id:recordId,ownerAccountId:old?.ownerAccountId||me.id,revision:(old?.revision||0)+1,updated:new Date().toISOString(),updatedBy:me.name});
           if(col==='advanceAlerts'){
             if(old?.createdAt)record.createdAt=old.createdAt;

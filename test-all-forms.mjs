@@ -24,12 +24,15 @@ w.fetch=async(path,init={})=>{
 for(const file of ['formats.js','extended-formats.js','progress-core.js','supervisor.js'])w.eval(fs.readFileSync(file,'utf8'));
 const wait=async(check,label)=>{for(let i=0;i<150;i++){if(check()){await new Promise(resolve=>setTimeout(resolve,0));return;}await new Promise(resolve=>setTimeout(resolve,10));}throw Error(label+': '+$('toast').textContent+' / '+$('saveState').textContent);};
 const form=$('reportForm');
+// La lista de formatos se filtra por el mes en curso. Usar una fecha fija
+// hacía que la prueba fallara al cambiar de mes sin haber ningún defecto real.
+const testDay=new Date().toISOString().slice(0,10);
 function fillControl(control){
  if(control.dataset.key==='score'){control.value='90';return;}
  if(control.tagName==='SELECT'){control.value=[...control.options].find(option=>option.value)?.value||'';return;}
  if(control.type==='checkbox'){control.checked=true;return;}
  if(['file','button','submit'].includes(control.type))return;
- control.value=control.type==='date'?'2026-11-16':control.type==='datetime-local'?'2026-11-16T10:00':control.type==='time'?'10:00':control.type==='number'?'1.5':'Dato de prueba aislada';
+ control.value=control.type==='date'?testDay:control.type==='datetime-local'?testDay+'T10:00':control.type==='time'?'10:00':control.type==='number'?'1.5':'Dato de prueba aislada';
 }
 await wait(()=>$('sync').textContent.includes('nube'),'Carga inicial');
 const ids=w.SAFETY.types.map(definition=>definition.id);

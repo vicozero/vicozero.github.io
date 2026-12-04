@@ -31,8 +31,8 @@ w.dispatchEvent(new w.CustomEvent('sm:action-from-report',{detail:{report}}));as
 by('linkFindings').click();await until(()=>!by('linkFindings').disabled);
 assert(rows.actions.some(row=>row.sourceReport==='record-incident'));assert(rows.actions.some(row=>row.sourceReport==='record-observation'));
 const count=rows.actions.length;by('linkFindings').click();await until(()=>!by('linkFindings').disabled);assert.equal(rows.actions.length,count);
-for(const key of ['nom_manage','nom_validate','nom_assess','training_manage','training_approve','training_schedule','training_attendance'])assert(by('userForm').elements['perm_'+key]);
-by('addUser').click();assert.equal(by('userForm').elements.perm_training_manage.checked,false);assert(by('userForm').elements.role.querySelector('option[value="supervisor"]'));
+for(const key of ['nom_manage','nom_validate','nom_assess','training_manage','training_approve','training_schedule','training_attendance','ops_critical'])assert(by('userForm').elements['perm_'+key]);
+by('addUser').click();assert.equal(by('userForm').elements.perm_training_manage.checked,false);assert.equal(by('userForm').elements.perm_ops_critical.checked,false,'ops_critical no se concede por defecto');assert(by('userForm').elements.role.querySelector('option[value="supervisor"]'));
 assert.equal(by('userForm').elements.role.querySelector('option[value="admin"]').disabled,true);
 assert.deepEqual(errors,[]);dom.window.close();
 console.log('Interfaz: acciones vinculadas sin duplicar, VEO/INC/OBS, permisos nuevos sin concesión automática y transferencia administrativa separada: OK');

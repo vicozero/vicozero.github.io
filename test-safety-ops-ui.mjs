@@ -1,0 +1,188 @@
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import {JSDOM, VirtualConsole} from './.qa/node_modules/jsdom/lib/api.js';
+
+// Interfaz aditiva de operación crítica: sin /api/ antes de sm:auth, datos reales después.
+const errors = [];
+const virtualConsole = new VirtualConsole();
+virtualConsole.on('jsdomError', error => errors.push('jsdom: ' + error.message));
+virtualConsole.on('error', (...args) => errors.push('console: ' + args.join(' ')));
+const dom = new JSDOM(fs.readFileSync('index.html', 'utf8'), {
+  url: 'https://qa.local/', runScripts: 'outside-only', pretendToBeVisual: true, virtualConsole
+}), w = dom.window;
+w.structuredClone = structuredClone;
+w.Response = Response;
+w.Request = Request;
+w.Headers = Headers;
+w.crypto.randomUUID = crypto.randomUUID;
+w.matchMedia = () => ({matches: false});
+w.confirm = () => true;
+w.alert = () => {};
+w.console.error = (...args) => errors.push('console: ' + args.join(' '));
+w.HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
+w.HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); };
+
+const collections = ['criticalControls','incidents','workPermits','contractors','findings','actions','plans','reports','recurrences'];
+const emptyOps = () => collections.reduce((acc, key) => (acc[key] = [], acc), {});
+const memory = {...emptyOps(), alerts: []};
+const apiCalls = [];
+const json = data => new Response(JSON.stringify(data), {status: 200, headers: {'Content-Type': 'application/json'}});
+w.fetch = async (url, options = {}) => {
+  const path = new URL(url, 'https://qa.local').pathname;
+  const method = options.method || 'GET';
+  apiCalls.push({path, method});
+  if (path === '/api/ops') {
+    if (method === 'POST') {
+      const body = JSON.parse(options.body || '{}');
+      const key = String(body.collection || '');
+      const rows = memory[key] || (memory[key] = []);
+      const record = {...(body.record || {}), id: (body.record && body.record.id) || 'row-' + rows.length};
+      const index = rows.findIndex(row => row.id === record.id);
+      if (index >= 0) rows[index] = record; else rows.push(record);
+      return json(record);
+    }
+    return json(collections.reduce((acc, key) => (acc[key] = memory[key] || [], acc), {}));
+  }
+  // Las otras colecciones que consulta advanced-ui.js no forman parte de este contrato.
+  return json(method === 'POST' ? {} : []);
+};
+
+for (const file of ['advanced-core.js','advanced-pdf.js','advanced-ui.js','safety-ops-core.js','safety-ops-ui.js']) {
+  w.eval(fs.readFileSync(file, 'utf8'));
+}
+await new Promise(resolve => setTimeout(resolve, 150));
+assert.deepEqual(apiCalls.filter(call => call.path.startsWith('/api/')), [], 'sin sesión no se debe consultar /api/');
+assert.deepEqual(errors, [], 'la carga sin sesión no debe generar errores');
+
+// La sesión se establece antes del evento, como en la aplicación real.
+w.AUTH = {user: {id: 'qa-admin', name: 'Administrador QA', role: 'admin', permissions: {}}};
+w.dispatchEvent(new w.Event('sm:auth'));
+
+const by = id => w.document.getElementById(id);
+const until = async (condition, label) => {
+  for (let i = 0; i < 400; i += 1) {
+    if (condition()) return;
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  throw Error('timeout: ' + label + ' · ' + errors.join('; '));
+};
+const submit = form => form.dispatchEvent(new w.Event('submit', {bubbles: true, cancelable: true}));
+const VIEWS = ['opsControls','opsIncidents','opsPermits','opsContractors','opsAlerts','opsDashboard'];
+const today = new Date().toISOString().slice(0, 10);
+const nextWeek = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+
+await until(() => w.SMSafetyOpsUI?.state.loaded, 'carga de /api/ops');
+assert(apiCalls.some(call => call.path === '/api/ops' && call.method === 'GET'), 'GET /api/ops tras autenticación');
+
+for (const view of VIEWS) {
+  assert(by(view), 'falta la sección ' + view);
+  assert(by(view).classList.contains('advanced-view'), view + ' debe ser advanced-view');
+  assert(by(view + 'Body'), 'falta el cuerpo ' + view + 'Body');
+}
+for (const view of VIEWS) {
+  w.document.querySelector(`[data-view="${view}"]`).click();
+  assert.equal(by(view).hidden, false, 'debe abrir ' + view);
+  assert.equal(w.document.querySelectorAll('.advanced-view:not([hidden])').length, 1, 'solo una vista visible');
+  assert.deepEqual(errors, [], 'sin errores al abrir ' + view);
+}
+
+// Control crítico incumplido: alerta generada y verificación documentada.
+w.document.querySelector('[data-view="opsControls"]').click();
+const controlForm = by('opsControlsForm');
+assert(controlForm, 'falta el formulario de controles');
+assert.equal(controlForm.elements.categoryId.options.length, 14, '14 categorías de control');
+controlForm.elements.categoryId.value = 'loto';
+controlForm.elements.categoryId.dispatchEvent(new w.Event('change', {bubbles: true}));
+assert.equal(by('opsControlChecklist').querySelectorAll('select').length, 5);
+controlForm.elements.departmentId.value = 'seguridad';
+controlForm.elements.area.value = 'Taller';
+controlForm.elements.supervisor.value = 'Supervisor QA';
+controlForm.elements.date.value = today;
+controlForm.elements.result.value = 'No cumple';
+controlForm.elements.deviation.value = 'Sin guarda en la prensa';
+controlForm.elements.responsible.value = 'Responsable QA';
+controlForm.elements.correctiveAction.value = 'Instalar guarda y verificar';
+by('opsControlChecklist').querySelector('select[name="check-0"]').value = 'No cumple';
+submit(controlForm);
+await until(() => w.SMSafetyOpsUI.state.data.criticalControls.length === 1 && memory.criticalControls.length === 1, 'creación de control');
+assert.equal(memory.criticalControls[0].status, 'No cumple');
+assert(memory.criticalControls[0].failedCount >= 1);
+await until(() => w.SMSafetyOpsUI.state.alerts.some(alert => alert.type === 'controlCriticoFallido'), 'alerta de control');
+assert(by('opsControlsBody').textContent.includes('Control crítico incumplido'), 'la alerta del control debe mostrarse');
+assert(by('opsControlsBody').textContent.includes('verificación documentada'));
+const verifyButton = by('opsControlsBody').querySelector('[data-verify-control]');
+assert(verifyButton, 'debe haber action de verificación documentada');
+const verifyText = Array.from(by('opsControlsBody').querySelectorAll('[data-verify-text]'))
+  .find(el => el.dataset.verifyText === verifyButton.dataset.verifyControl);
+verifyText.value = 'Guarda instalada y verificada por QA';
+verifyButton.click();
+await until(() => w.SMSafetyOpsUI.state.data.criticalControls[0]?.status === 'Cerrado' && memory.criticalControls[0].status === 'Cerrado', 'verificación de control');
+
+// Incidente: registro sin datos sensibles en el principal y 5 whys.
+w.document.querySelector('[data-view="opsIncidents"]').click();
+const incidentForm = by('opsIncidentsForm');
+assert(incidentForm, 'falta el formulario de incidentes');
+assert.equal(incidentForm.elements.type.options.length, 6, '6 tipos de incidente');
+incidentForm.elements.type.value = 'casiAccidente';
+incidentForm.elements.date.value = today;
+incidentForm.elements.departmentId.value = 'operaciones';
+incidentForm.elements.area.value = 'Patío';
+incidentForm.elements.description.value = 'Casi accidente con montacargas en pasillo';
+incidentForm.elements.severity.value = 'Alta';
+incidentForm.elements.diagnostico.value = 'Diagnóstico médico privado';
+submit(incidentForm);
+await until(() => w.SMSafetyOpsUI.state.data.incidents.length === 1 && memory.incidents.length === 1, 'creación de incidente');
+assert.equal('diagnostico' in memory.incidents[0], false, 'datos médicos no deben estar en el registro principal');
+assert(memory.incidents[0].sensitiveRef?.hasSensitiveData === true);
+const whysBox = by('opsIncidentsList').querySelector('[data-incident-whys]');
+assert(whysBox, 'falta el formulario de 5 whys');
+const answers = ['Falta de señalización', 'Velocidad excesiva', 'Sin capacitación', 'Supervisión insuficiente', 'Procedimiento obsoleto'];
+Array.from(whysBox.querySelectorAll('[data-why]')).forEach((input, index) => { input.value = answers[index]; });
+whysBox.querySelector('[data-incident-whys-save]').click();
+await until(() => w.SMSafetyOpsUI.state.data.incidents[0]?.investigation?.fiveWhys?.length === 5 && memory.incidents[0].investigation?.fiveWhys?.length === 5, '5 whys');
+assert.equal(memory.incidents[0].investigation.fiveWhys.length, 5);
+
+// Permiso: sin autorizadores configurados nadie puede autorizar.
+w.document.querySelector('[data-view="opsPermits"]').click();
+assert.deepEqual(Array.from(w.SMSafetyOpsUI.state.authorizers), [], 'la lista de autorizadores inicia vacía');
+const permitForm = by('opsPermitForm');
+assert(permitForm, 'falta el formulario de permisos');
+permitForm.elements.activity.value = 'Trabajo en caliente';
+permitForm.elements.departmentId.value = 'mantenimiento';
+permitForm.elements.location.value = 'Planta de beneficio';
+permitForm.elements.responsible.value = 'Responsable PT';
+permitForm.elements.hazards.value = 'Material inflamable';
+permitForm.elements.controls.value = 'Retiro de combustibles,Extintor y guardia de fuego';
+permitForm.elements.ppe.value = 'Guantes,Casco';
+permitForm.elements.validFrom.value = today;
+permitForm.elements.validUntil.value = nextWeek;
+permitForm.elements.reviewer.value = 'Revisor QA';
+submit(permitForm);
+await until(() => w.SMSafetyOpsUI.state.data.workPermits.length === 1 && memory.workPermits.length === 1, 'creación de permiso');
+assert(by('opsPermitsBody').textContent.includes('constancia de revisión — no firma electrónica'));
+by('opsPermitsList').querySelector('[data-permit-submit]').click();
+await until(() => w.SMSafetyOpsUI.state.data.workPermits[0]?.status === 'En revision' && memory.workPermits[0].status === 'En revision', 'envío a revisión');
+let row = by('opsPermitsList').querySelector('[data-permit-row]');
+row.querySelector('[data-permit-authorizer]').value = 'persona-no-designada';
+row.querySelector('[data-permit-authorize]').click();
+await until(() => by('opsPermitState').textContent.includes('no está designado'), 'rechazo de autorizador');
+assert.equal(memory.workPermits[0].status, 'En revision');
+assert.equal(memory.workPermits[0].authorization, null);
+// Configuración explícita: solo entonces la autorización es posible.
+const authorizersInput = by('opsAuthorizers');
+authorizersInput.value = 'aut-1';
+authorizersInput.dispatchEvent(new w.Event('input', {bubbles: true}));
+assert.deepEqual(Array.from(w.SMSafetyOpsUI.state.authorizers), ['aut-1']);
+row = by('opsPermitsList').querySelector('[data-permit-row]');
+row.querySelector('[data-permit-authorizer]').value = 'aut-1';
+row.querySelector('[data-permit-authorize]').click();
+await until(() => w.SMSafetyOpsUI.state.data.workPermits[0]?.status === 'Autorizado' && memory.workPermits[0].status === 'Autorizado', 'autorización configurada');
+assert(by('opsPermitsBody').textContent.includes('VIGENTE'), 'un permiso autorizado vigente debe mostrar VIGENTE');
+
+w.document.querySelector('[data-view="opsDashboard"]').click();
+assert.equal(by('opsDashboardBody').querySelectorAll('.advanced-kpi').length, 14, '14 KPIs en el tablero');
+assert.equal(by('opsDashboardBody').querySelectorAll('[role="list"]').length, 8, '8 gráficos accesibles');
+assert.deepEqual(errors, [], 'sin errores de consola ni jsdom');
+dom.window.close();
+console.log('UI de operación crítica: 6 vistas, control con alerta y verificación, incidente con 5 whys, permiso sin autorizadores por defecto y tablero con 14 KPIs: OK');
