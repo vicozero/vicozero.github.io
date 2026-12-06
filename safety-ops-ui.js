@@ -17,6 +17,11 @@
   const today = () => typeof C.today === 'function' ? C.today() : new Date().toISOString().slice(0, 10);
   const actor = () => String(global.AUTH?.user?.name || global.AUTH?.user?.id || '');
   const actorId = () => String(global.AUTH?.user?.id || '');
+  // La API exige autorización explícita para las mutaciones de operación crítica.
+  const canOperate = () => {
+    const user = global.AUTH?.user;
+    return !!user && user.active !== false && (user.role === 'admin' || user.permissions?.ops_critical === true);
+  };
   const csv = value => String(value || '').split(',').map(part => part.trim()).filter(Boolean);
   const formValue = (form, name) => { const el = form.elements[name]; return el ? String(el.value || '').trim() : ''; };
   const evidenceFrom = value => value ? [{ name: value, ref: value, type: 'documento' }] : [];
@@ -131,6 +136,7 @@
 
   async function saveRecord(collection, record) {
     if (!global.AUTH?.user) throw Error('Se requiere sesión para guardar.');
+    if (collection !== 'alerts' && !canOperate()) throw Error('Se requiere permiso explícito de operación crítica.');
     const response = await fetch('/api/ops', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -769,15 +775,23 @@
       body.innerHTML = '<p class="report-card" role="status">Cargando datos de operación crítica…</p>';
       return;
     }
+    const writable = canOperate();
     const note = state.unavailableCollections.length ? '<p class="report-card ops-empty" role="alert">Consulta incompleta: algunas colecciones no están disponibles. No interprete estos datos como ausencia de registros.</p>' : (state.hasData ? '' : emptyState('No hay registros disponibles.'));
     switch (target) {
-      case 'opsControls': body.innerHTML = note + controlsMarkup(); bindControls(body); break;
-      case 'opsIncidents': body.innerHTML = note + incidentsMarkup(); bindIncidents(body); break;
-      case 'opsPermits': body.innerHTML = note + permitsMarkup(); bindPermits(body); break;
-      case 'opsContractors': body.innerHTML = note + contractorsMarkup(); bindContractors(body); break;
+      case 'opsControls': body.innerHTML = note + controlsMarkup(); if (writable) bindControls(body); break;
+      case 'opsIncidents': body.innerHTML = note + incidentsMarkup(); if (writable) bindIncidents(body); break;
+      case 'opsPermits': body.innerHTML = note + permitsMarkup(); if (writable) bindPermits(body); break;
+      case 'opsContractors': body.innerHTML = note + contractorsMarkup(); if (writable) bindContractors(body); break;
       case 'opsAlerts': body.innerHTML = note + `<div class="advanced-panel report-card"><h3>Alertas derivadas de registros</h3>${alertsMarkup()}<p id="opsAlertState" class="muted" role="status">${statusOf('opsAlerts')}</p></div>`; bindAlerts(body); break;
-      case 'opsDashboard': body.innerHTML = note + dashboardMarkup(); bindDashboard(body); break;
+      case 'opsDashboard': body.innerHTML = note + dashboardMarkup(); if (writable) bindDashboard(body); break;
       default: break;
+    }
+    if (!writable) {
+      // Retirar superficies de escritura sin ocultar los registros ni sus alertas.
+      body.querySelectorAll('form, .ops-verify').forEach(el => el.remove());
+      body.querySelectorAll('input, select, textarea').forEach(el => (el.closest('label') || el).remove());
+      body.querySelectorAll('button:not([data-alert-read])').forEach(el => el.remove());
+      body.insertAdjacentHTML('afterbegin', '<p class="report-card" role="status">Modo de solo consulta: no tienes permiso de operación crítica para registrar, editar, autorizar ni cerrar.</p>');
     }
   }
 

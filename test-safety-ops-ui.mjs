@@ -195,6 +195,33 @@ assert(by('opsPermitsBody').textContent.includes('VIGENTE'), 'un permiso autoriz
 w.document.querySelector('[data-view="opsDashboard"]').click();
 assert.equal(by('opsDashboardBody').querySelectorAll('.advanced-kpi').length, 14, '14 KPIs en el tablero');
 assert.equal(by('opsDashboardBody').querySelectorAll('[role="list"]').length, 8, '8 gráficos accesibles');
+// El rol de consulta conserva registros, indicadores y lectura de alertas,
+// pero no puede iniciar ni enviar mutaciones, incluso desde un formulario anterior.
+w.SMSafetyOpsUI.navigate('opsControls');
+const staleForm = controlForm; // formulario válido que ya produjo una captura como admin
+const writesBefore = apiCalls.filter(call => call.method === 'POST').length;
+for (const permissions of [{ops_critical:false}, {}]) {
+  w.AUTH.user = {id:'qa-reader',name:'Operador QA',role:'operator',active:true,permissions};
+  for (const view of VIEWS) {
+    w.SMSafetyOpsUI.navigate(view);
+    const body = by(view + 'Body');
+    assert(body.textContent.includes('Modo de solo consulta'), view + ' anuncia modo de consulta');
+    assert.equal(body.querySelectorAll('form,input,select,textarea,button:not([data-alert-read])').length, 0, view + ' sin controles de escritura');
+  }
+  assert.equal(by('opsDashboardBody').querySelectorAll('.advanced-kpi').length, 14);
+  assert.equal(by('opsDashboardBody').querySelectorAll('[role="list"]').length, 8);
+  w.SMSafetyOpsUI.navigate('opsControls');
+  assert(by('opsControlsList').textContent.includes('Cerrado'), 'la consulta conserva los registros');
+}
+submit(staleForm);
+await new Promise(resolve => setTimeout(resolve, 50));
+assert.equal(apiCalls.filter(call => call.method === 'POST').length, writesBefore, 'un formulario anterior tampoco puede enviar mutaciones');
+w.AUTH.user = {id:'qa-writer',name:'Operador QA',role:'operator',active:true,permissions:{ops_critical:true}};
+w.SMSafetyOpsUI.navigate('opsControls');
+assert(by('opsControlsForm'), 'el permiso explícito conserva la captura');
+w.AUTH.user.active = false;
+w.SMSafetyOpsUI.navigate('opsControls');
+assert.equal(by('opsControlsForm'), null, 'una cuenta inactiva no puede capturar');
 assert.deepEqual(errors, [], 'sin errores de consola ni jsdom');
 dom.window.close();
 console.log('UI de operación crítica: 6 vistas, control con alerta y verificación, incidente con 5 whys, permiso sin autorizadores por defecto y tablero con 14 KPIs: OK');
