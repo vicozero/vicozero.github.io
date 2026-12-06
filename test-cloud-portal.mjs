@@ -17,8 +17,8 @@ try{
   const db=ctx.firestore();
   await setDoc(doc(db,'security/authority'),{administratorUid:own});
   await setDoc(doc(db,'profiles',own),{id:own,name:'Admin test',role:'admin',active:true});
-  await setDoc(doc(db,'profiles','operator'),{id:'operator',email:'operator@example.test',name:'Operator test',role:'operator',active:true,revision:0});
-  await setDoc(doc(db,'profiles','supervisor'),{id:'supervisor',name:'Supervisor test',role:'supervisor',active:true,revision:0});
+  await setDoc(doc(db,'profiles','operator'),{id:'operator',email:'operator@example.test',name:'Operator test',role:'operator',active:true,permissions:{reports:true,actions:true,program:true,edit_reports:true,edit_actions:true,send_notices:true},revision:0});
+  await setDoc(doc(db,'profiles','supervisor'),{id:'supervisor',name:'Supervisor test',role:'supervisor',active:true,permissions:{reports:true,edit_reports:true},revision:0});
   await setDoc(doc(db,'profiles','secondary'),{id:'secondary',email:'secondary@example.test',name:'Secondary admin',role:'admin',active:true,revision:0});
  });
  const perms={admin:{},operator:{edit_reports:true,edit_actions:true,send_notices:true}};
@@ -50,7 +50,7 @@ try{
  const rejected=await window.fetch('/api/reports/invalid-training',{method:'PUT',body:JSON.stringify(invalid)});assert.equal(rejected.status,403);
  const admin=env.authenticatedContext(own).firestore();
  await connectPortal({}, {uid:own},perms,admin);
- const profileBody={id:'operator',email:'operator@example.test',name:'Operator renamed',role:'operator',active:true,revision:0};
+ const profileBody={id:'operator',email:'operator@example.test',name:'Operator renamed',role:'operator',active:true,permissions:{reports:true,actions:true,program:true,edit_reports:true,edit_actions:true,send_notices:true},revision:0};
  result=await window.fetch('/api/users',{method:'POST',body:JSON.stringify(profileBody)});assert.equal(result.status,200);assert.equal((await result.json()).revision,1);
  result=await window.fetch('/api/users',{method:'POST',body:JSON.stringify(profileBody)});assert.equal(result.status,409);
  const action={id:'assigned-action',folio:'SM-AC-TEST',revision:0,description:'Review safety guard',owner:'Operator renamed',unit:'Workshop',requester:'Admin test',source:'Inspection',start:'2026-11-01',due:'2026-11-20',priority:'Media',progress:0,status:'Pendiente',photos:[]};
@@ -65,7 +65,7 @@ try{
  assert.equal(secondaryView.find(u=>u.id===own).isOwner,true);
  assert.equal(secondaryView.find(u=>u.id==='secondary').isOwner,false);
  const operatorUser=secondaryView.find(u=>u.id==='operator');
- result=await window.fetch('/api/users',{method:'POST',body:JSON.stringify({id:'operator',email:'operator@example.test',name:'Operator renamed',role:'operator',active:true,unit:'Taller',revision:operatorUser.revision})});
+ result=await window.fetch('/api/users',{method:'POST',body:JSON.stringify({id:'operator',email:'operator@example.test',name:'Operator renamed',role:'operator',active:true,permissions:operatorUser.permissions,unit:'Taller',revision:operatorUser.revision})});
  assert.equal(result.status,200,JSON.stringify(await result.clone().json()));
  const savedBySecondary=await result.json();
  result=await window.fetch('/api/users',{method:'POST',body:JSON.stringify({...savedBySecondary,role:'admin'})});
