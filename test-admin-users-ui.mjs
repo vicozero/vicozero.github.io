@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
-import {JSDOM} from './.qa/node_modules/jsdom/lib/api.js';
+import {JSDOM} from 'jsdom';
 
 function build(isPrincipal){
   const dom=new JSDOM(fs.readFileSync('index.html','utf8'),{url:'https://qa.local/',runScripts:'outside-only',pretendToBeVisual:true});
@@ -37,6 +37,7 @@ assert(principal.by('usersTable').textContent.includes('Eliminar'));
 assert(principal.by('usersTable').textContent.includes('Encargado principal'));
 principal.by('addUser').click();
 assert.equal(principal.by('userForm').elements.role.querySelector('option[value="admin"]').disabled,false);
+await new Promise(resolve=>setTimeout(resolve,100));
 principal.dom.window.close();
 
 const secondary=build(false);
@@ -44,6 +45,7 @@ assert.equal(secondary.by('adminTools').hidden,false);
 secondary.by('addUser').click();
 assert.equal(secondary.by('userForm').elements.role.querySelector('option[value="admin"]').disabled,true,'Solo el encargado principal puede asignar administradores');
 assert.equal(secondary.by('usersTable').querySelectorAll('[data-edit-user]').length,2,'Los administradores secundarios deben ver acciones de usuario');
+await new Promise(resolve=>setTimeout(resolve,100));
 secondary.dom.window.close();
 
 console.log('Usuarios UI: panel visible, acciones visibles y rol administrador restringido al encargado principal: OK');

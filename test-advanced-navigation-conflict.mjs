@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import {JSDOM,VirtualConsole} from './.qa/node_modules/jsdom/lib/api.js';
+import {JSDOM,VirtualConsole} from 'jsdom';
 
 // supervisor.js se carga después de advanced-ui.js y redefine globalThis.navigate.
 // Las vistas avanzadas deben seguir funcionando aunque eso ocurra.

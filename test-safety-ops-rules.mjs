@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import {initializeTestEnvironment,assertSucceeds,assertFails} from '@firebase/rules-unit-testing';
-import {doc,getDoc,getDocs,collection,setDoc,updateDoc,deleteDoc,serverTimestamp} from 'firebase/firestore';
+import {doc,getDoc,getDocs,collection,setDoc,updateDoc,deleteDoc,serverTimestamp,query,where} from 'firebase/firestore';
 
 const env=await initializeTestEnvironment({projectId:'demo-sierra-madre',firestore:{host:'127.0.0.1',port:8087,rules:fs.readFileSync('firestore.rules','utf8')}});
 const principal='Kgwk4gK0yxYJQMZZaggIyl2xtnh2';
@@ -9,6 +9,7 @@ const stranger=env.authenticatedContext('stranger').firestore();
 const ops=env.authenticatedContext('ops-op').firestore();
 const limited=env.authenticatedContext('limited-op').firestore();
 const unit=env.authenticatedContext('unit-op').firestore();
+const scoped=env.authenticatedContext('scoped').firestore(),empty=env.authenticatedContext('empty').firestore();
 const COLLECTIONS=['criticalControls','incidents','workPermits','contractors','maintenanceHandoffs'];
 const messages=[];
 try {
@@ -20,6 +21,8 @@ try {
     await setDoc(doc(seed,'security/authority'),{administratorUid:principal,updatedAt:serverTimestamp()});
     await setDoc(doc(seed,'profiles/ops-op'),{role:'operator',active:true,permissions:{ops_critical:true}});
     await setDoc(doc(seed,'profiles/limited-op'),{role:'operator',active:true,permissions:{}});
+    await setDoc(doc(seed,'profiles/scoped'),{role:'operator',active:true,permissions:{ops_critical:true,view_all:true},restrictUnits:true,allowedUnitIds:['mantenimiento']});
+    await setDoc(doc(seed,'profiles/empty'),{role:'operator',active:true,permissions:{ops_critical:true,view_all:true},restrictUnits:true,allowedUnitIds:[]});
     await setDoc(doc(seed,'profiles/unit-op'),{role:'operator',active:true,permissions:{ops_critical:true},restrictUnits:true,allowedUnitIds:['mantenimiento']});
   });
 
@@ -38,6 +41,11 @@ try {
     await assertSucceeds(getDoc(doc(admin,name+'/r1')),name+': administrador lee');
     await assertFails(getDocs(collection(ops,name)),name+': listado sin view_all denegado');
     await assertSucceeds(getDocs(collection(admin,name)),name+': administrador lista');
+    await assertSucceeds(getDocs(query(collection(scoped,name),where('departmentId','==','mantenimiento'))));
+    await assertFails(getDocs(collection(scoped,name)));
+    await assertFails(getDocs(query(collection(scoped,name),where('departmentId','==','mina'))));
+    await assertFails(getDoc(doc(empty,name+'/r1')));
+    await assertFails(getDocs(collection(empty,name)));
     await assertFails(updateDoc(doc(ops,name+'/r1'),{revision:9,status:'Cerrado'}),name+': salto de revisión');
     await assertFails(updateDoc(doc(ops,name+'/r1'),{revision:2,ownerAccountId:'limited-op'}),name+': cambio de propietario');
     await assertFails(updateDoc(doc(limited,name+'/r1'),{revision:2,status:'Cerrado'}),name+': edición ajena');

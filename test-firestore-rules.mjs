@@ -15,7 +15,7 @@ try {
   await assertFails(setDoc(doc(stranger,'reports/example'),{description:'blocked'}));
   await assertFails(deleteDoc(doc(initial,'security/authority')));
   const operator=env.authenticatedContext('operator').firestore();
-  await assertSucceeds(setDoc(doc(initial,'profiles/operator'),{role:'operator',active:true}));
+  await assertSucceeds(setDoc(doc(initial,'profiles/operator'),{role:'operator',active:true,permissions:{reports:true,edit_reports:true}}));
   await assertSucceeds(setDoc(doc(operator,'reports/own'),{ownerAccountId:'operator',revision:1,status:'Borrador'}));
   await assertFails(getDoc(doc(stranger,'reports/own')));
   await assertFails(updateDoc(doc(operator,'reports/own'),{ownerAccountId:'stranger',revision:2}));

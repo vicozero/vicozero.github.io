@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import {JSDOM,VirtualConsole} from './.qa/node_modules/jsdom/lib/api.js';
+import {JSDOM,VirtualConsole} from 'jsdom';
 
 const errors=[],virtualConsole=new VirtualConsole();
 virtualConsole.on('jsdomError',e=>{if(!e.message.includes('Could not parse CSS'))errors.push(e.message)});
@@ -117,5 +117,5 @@ await until(()=>unauthorized.w.document.querySelector('.access-card').textConten
 assert.equal(unauthorized.by('appRoot').hidden,true);
 assert(unauthorized.by('loginForm'),'La portada debe ofrecer inicio de sesión a cuentas autorizadas');
 assert.deepEqual(errors,[]);
-owner.dom.window.close();member.dom.window.close();unauthorized.dom.window.close();
+await new Promise(resolve=>setTimeout(resolve,100));owner.dom.window.close();member.dom.window.close();unauthorized.dom.window.close();
 console.log('OK: arranque real de scripts, autenticación local, portada sin acceso, tema día/noche persistente, alta de usuario, interfaz por rol, captura propia, aislamiento de espacio, observaciones vinculadas, notificaciones, lectura y apertura del registro.');

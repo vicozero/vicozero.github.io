@@ -56,6 +56,7 @@
     view: 'opsDashboard',
     data: emptyData(),
     loaded: false,
+    unavailableCollections: [],
     hasData: false,
     messages: {},
     authorizers: [],
@@ -110,7 +111,7 @@
     if (by('pageSubtitle')) by('pageSubtitle').textContent = VIEWS[target][1];
     if (by('crumb')) by('crumb').textContent = VIEWS[target][0];
     doc.body.dataset.view = target;
-    doc.body.classList.remove('nav-open');
+    doc.body.classList.remove('nav-open');by('menuToggle')?.setAttribute('aria-expanded','false');
     render(target);
   }
 
@@ -119,12 +120,12 @@
     if (!global.AUTH?.user) return emptyData();
     try {
       const response = await fetch('/api/ops');
-      if (!response || !response.ok) return emptyData(); // 404 u otro fallo => sin datos
+      if (!response || !response.ok) return {unavailableCollections: COLLECTIONS};
       const payload = await response.json().catch(() => null);
-      if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return emptyData();
+      if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return {unavailableCollections: COLLECTIONS};
       return payload;
     } catch (_error) {
-      return emptyData();
+      return {unavailableCollections: COLLECTIONS};
     }
   }
 
@@ -164,6 +165,7 @@
     if (!global.AUTH?.user) { state.loaded = false; return state.data; }
     const payload = await fetchOps();
     state.data = emptyData();
+    state.unavailableCollections = list(payload.unavailableCollections);
     COLLECTIONS.forEach(key => { state.data[key] = list(payload[key]); });
     // El estado de lectura es metadato local persistido por el contrato, no un registro inventado.
     list(payload.alerts).forEach(row => {
@@ -715,12 +717,16 @@
   }
 
   function dashboardMarkup() {
-    const kpis = C.computeOpsKpis(state.data) || {};
-    const charts = C.opsChartData(state.data) || {};
+    const period = by('period')?.value || C.today().slice(0,7);
+    const filtered = C.filterPeriod(state.data,period);
+    const kpis = C.computeOpsKpis(filtered) || {};
+    const charts = C.opsChartData(filtered) || {};
+    charts.comparativoMensual=C.opsChartData(state.data).comparativoMensual;
+    charts.tendenciaHallazgos=C.opsChartData(state.data).tendenciaHallazgos;
     const cards = KPI_KEYS.map(key => {
       const label = KPI_LABELS[key] || key;
       const formula = (kpis.formulas && kpis.formulas[key]) || (C.KPI_FORMULAS_OPS && C.KPI_FORMULAS_OPS[key]) || '';
-      const value = kpis[key] ?? 0;
+      const value = state.unavailableCollections.length ? '—' : (kpis[key] ?? 0);
       return `<article class="advanced-kpi" tabindex="0" title="${esc(formula)}" aria-label="${esc(label)}: ${esc(value)}. Fórmula: ${esc(formula)}"><small>${esc(label)} <span aria-hidden="true" title="${esc(formula)}">ⓘ</span></small><strong>${esc(value)}</strong></article>`;
     }).join('');
     const chartCards = CHART_KEYS.map(key => `<div class="advanced-panel"><h3>${esc(CHART_LABELS[key] || key)}</h3>${barsMarkup(CHART_LABELS[key] || key, chartRows(key, charts[key]))}</div>`).join('');
@@ -730,7 +736,7 @@
       <p class="muted">${esc(suspect.note || 'Coincidencia textual y temporal; no constituye reincidencia confirmada.')}</p>
       <div class="advanced-actions"><button type="button" class="primary" data-rec-confirm="${esc(suspect.id)}">Confirmar</button><button type="button" class="secondary" data-rec-dismiss="${esc(suspect.id)}">Descartar</button></div>
     </article>`).join('') : '<p class="muted">sin datos · No hay pares sospechosos.</p>';
-    return `<section class="advanced-panel"><h3>Indicadores de operación crítica</h3><div class="advanced-kpis">${cards}</div><p class="muted">Cada indicador muestra su fórmula en el tooltip. Fuente: ${esc(kpis.source || 'datos entregados por /api/ops')}</p></section>
+    return `<section class="advanced-panel"><h3>Indicadores de operación crítica · ${esc(period)}</h3><p class="muted">Pendientes anteriores incluidos; tendencias y reincidencias históricas.</p><div class="advanced-kpis">${cards}</div><p class="muted">Cada indicador muestra su fórmula en el tooltip. Fuente: ${esc(kpis.source || 'datos entregados por /api/ops')}</p></section>
       <div class="advanced-grid">${chartCards}</div>
       <section class="advanced-panel"><h3>Reincidencias sospechosas</h3>${suspectsHtml}<p id="opsDashboardState" class="muted" role="status">${statusOf('opsDashboard')}</p></section>`;
   }
@@ -763,7 +769,7 @@
       body.innerHTML = '<p class="report-card" role="status">Cargando datos de operación crítica…</p>';
       return;
     }
-    const note = state.hasData ? '' : emptyState('No hay registros disponibles.');
+    const note = state.unavailableCollections.length ? '<p class="report-card ops-empty" role="alert">Consulta incompleta: algunas colecciones no están disponibles. No interprete estos datos como ausencia de registros.</p>' : (state.hasData ? '' : emptyState('No hay registros disponibles.'));
     switch (target) {
       case 'opsControls': body.innerHTML = note + controlsMarkup(); bindControls(body); break;
       case 'opsIncidents': body.innerHTML = note + incidentsMarkup(); bindIncidents(body); break;

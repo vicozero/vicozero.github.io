@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import {JSDOM,VirtualConsole} from './.qa/node_modules/jsdom/lib/api.js';
+import {JSDOM,VirtualConsole} from 'jsdom';
 
 // Prueba aislada: la API se simula en memoria; no escribe en Firebase.
 const errors=[],vc=new VirtualConsole();vc.on('jsdomError',error=>errors.push(error.message));

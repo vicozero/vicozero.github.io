@@ -7,9 +7,12 @@
   const DAY=86400000;
   const pad=n=>String(n).padStart(2,'0');
   const isoDate=d=>{const x=d instanceof Date?d:new Date(d);return Number.isNaN(x.getTime())?'':x.toISOString().slice(0,10)};
-  const today=()=>isoDate(new Date());
+  const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Mexico_City',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
   const monthOf=value=>String(value||'').slice(0,7);
   const norm=value=>String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim().replace(/\s+/g,' ');
+  const personKey=value=>norm(value).replace(/\s+/g,'');
+  const dueOf=action=>String(action?.due||action?.dueDate||'').slice(0,10);
+  const departmentOf=record=>globalThis.SMDepartments?.of(record)||String(record?.departmentId||record?.department||'');
   const num=value=>{const n=Number(value);return Number.isFinite(n)?n:0};
   const asList=value=>Array.isArray(value)?value:[];
 
@@ -42,9 +45,9 @@
 
   function trafficLight(action,referenceDate){
     const todayISO=referenceDate||today();
-    if(String(action?.status||'')==='Cancelado'||!action?.due)return 'Gris';
-    if(String(action?.status)==='Cerrado'&&action.verifiedDate)return 'Verde';
-    const due=String(action.due).slice(0,10);
+    if(String(action?.status||'')==='Cancelado'||!dueOf(action))return 'Gris';
+    if(String(action?.status)==='Cerrado')return action.verifiedDate||action.verifiedBy?'Verde':'Gris';
+    const due=dueOf(action);
     if(due<todayISO)return 'Rojo';
     const days=Math.round((Date.parse(due+'T00:00:00Z')-Date.parse(todayISO+'T00:00:00Z'))/DAY);
     return days<=3?'Amarillo':'Verde';
@@ -89,18 +92,31 @@
     if(filters.from&&String(record.date||'').slice(0,10)<filters.from)return false;
     if(filters.to&&String(record.date||'').slice(0,10)>filters.to)return false;
     if(filters.unitId&&![record.unitId,record.unit,record.unidad,record.area].some(v=>String(v||'')===String(filters.unitId)))return false;
-    if(filters.departmentId&&String(record.departmentId||record.department||'')!==String(filters.departmentId))return false;
-    if(filters.supervisor&&!norm(record.supervisor||record.person||record.owner||'').includes(norm(filters.supervisor)))return false;
+    if(filters.departmentId&&departmentOf(record)!==String(filters.departmentId))return false;
+    if(filters.supervisor&&!personKey(record.supervisor||record.person||record.owner||record.responsible||'').includes(personKey(filters.supervisor)))return false;
     if(filters.inspectionType&&String(record.type||record.inspectionType||'')!==String(filters.inspectionType))return false;
     if(filters.risk&&String(record.risk||'')!==String(filters.risk))return false;
     return true;
   }
 
+  // Las obligaciones previas abiertas permanecen visibles en el periodo actual.
+  function matchesAction(action,filters){
+    const {period,...other}=filters;
+    if(period){
+      const end=new Date(Number(period.slice(0,4)),Number(period.slice(5,7)),0).getDate();
+      const start=String(action.start||action.date||action.due||action.dueDate||'').slice(0,10);
+      if(!start||start>period+'-'+end||(dueOf(action)<period+'-01'&&['Cerrado','Cancelado'].includes(action.status)))return false;
+    }
+    return matches(action,other);
+  }
+  function matchesPlan(plan,filters){
+    return matches(plan,Object.fromEntries(Object.entries(filters).filter(([key])=>!['inspectionType','risk','from','to'].includes(key))));
+  }
   function computeKpis(data={},filters={}){
     const reports=asList(data.reports).filter(r=>matches(r,filters));
-    const actions=asList(data.actions).filter(a=>matches(a,filters));
+    const actions=asList(data.actions).filter(a=>matchesAction(a,filters));
     const findings=asList(data.findings).filter(f=>matches(f,filters));
-    const plans=asList(data.plans).filter(p=>!filters.period||monthOf(p.period)===filters.period);
+    const plans=asList(data.plans).filter(p=>matchesPlan(p,filters));
     const finalized=reports.filter(r=>r.status==='Finalizado');
     const drafts=reports.filter(r=>r.status==='Borrador');
     const scheduled=plans.reduce((total,plan)=>total+Object.values(plan.targets||{}).reduce((sum,target)=>sum+num(target),0),0);
@@ -125,28 +141,28 @@
 
   function complianceMatrix(data={},filters={}){
     const reports=asList(data.reports).filter(r=>matches(r,filters));
-    const plans=asList(data.plans).filter(p=>!filters.period||monthOf(p.period)===filters.period);
+    const plans=asList(data.plans).filter(p=>matchesPlan(p,filters));
     const finalized=reports.filter(r=>r.status==='Finalizado');
     const departments=new Map();
     const ensure=key=>{if(!departments.has(key))departments.set(key,{department:key,programado:0,realizado:0,pendiente:0,atrasado:0,cumplimiento:0,supervisores:new Map()});return departments.get(key)};
     for(const plan of plans){
-      const dep=String(plan.departmentId||plan.department||'Sin departamento');
+      const dep=departmentOf(plan)||'Sin departamento';
       const row=ensure(dep);
       const target=Object.values(plan.targets||{}).reduce((sum,t)=>sum+num(t),0);
       row.programado+=target;
       const sup=String(plan.person||plan.supervisor||'Sin supervisor');
-      const sr=row.supervisores.get(sup)||{supervisor:sup,programado:0,realizado:0};
-      sr.programado+=target;row.supervisores.set(sup,sr);
+      const sr=row.supervisores.get(personKey(sup))||{supervisor:sup,programado:0,realizado:0};
+      sr.programado+=target;if(sup.length>sr.supervisor.length)sr.supervisor=sup;row.supervisores.set(personKey(sup),sr);
     }
     for(const report of finalized){
-      const dep=String(report.departmentId||report.department||'Sin departamento');
+      const dep=departmentOf(report)||'Sin departamento';
       const row=ensure(dep);row.realizado++;
       const sup=String(report.supervisor||'Sin supervisor');
-      const sr=row.supervisores.get(sup)||{supervisor:sup,programado:0,realizado:0};
-      sr.realizado++;row.supervisores.set(sup,sr);
+      const sr=row.supervisores.get(personKey(sup))||{supervisor:sup,programado:0,realizado:0};
+      sr.realizado++;if(sup.length>sr.supervisor.length)sr.supervisor=sup;row.supervisores.set(personKey(sup),sr);
     }
     for(const report of reports.filter(r=>r.status==='Borrador'&&String(r.date||'').slice(0,10)<(filters.referenceDate||today()))){
-      const row=ensure(String(report.departmentId||report.department||'Sin departamento'));row.atrasado++;
+      const row=ensure(departmentOf(report)||'Sin departamento');row.atrasado++;
     }
     return [...departments.values()].map(row=>({
       ...row,
@@ -159,7 +175,7 @@
   function chartData(data={},filters={}){
     const kpi=computeKpis(data,filters),matrix=complianceMatrix(data,filters);
     const findings=asList(data.findings).filter(f=>matches(f,filters));
-    const actions=asList(data.actions).filter(a=>matches(a,filters));
+    const actions=asList(data.actions).filter(a=>matchesAction(a,filters));
     const reports=asList(data.reports).filter(r=>matches(r,filters)&&r.status==='Finalizado');
     const byRisk=['Crítico','Alto','Medio','Bajo'].map(label=>({label,value:findings.filter(f=>f.risk===label).length}));
     const months=[...new Set([...reports.map(r=>monthOf(r.date)),...actions.map(a=>monthOf(a.start||a.due))].filter(Boolean))].sort().slice(-6);
@@ -201,7 +217,7 @@
     return `<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">${xml}</Workbook>`;
   }
 
-  const API={folio,dedupeKey,isDuplicate,riskOf,trafficLight,actionStatus,canClose,reschedule,auditEvent,matches,computeKpis,complianceMatrix,chartData,calendar,excelXml,norm,today,monthOf};
+  const API={folio,dedupeKey,isDuplicate,riskOf,trafficLight,actionStatus,canClose,reschedule,auditEvent,matches,matchesAction,computeKpis,complianceMatrix,chartData,calendar,excelXml,norm,today,monthOf};
   global.SMAdvancedCore=API;
   if(typeof module!=='undefined'&&module.exports)module.exports=API;
 })(typeof globalThis!=='undefined'?globalThis:this);

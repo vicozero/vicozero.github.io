@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import {webcrypto} from 'node:crypto';
-const html=fs.readFileSync('../migration-backup-release/respaldo.html','utf8');
+const html=fs.readFileSync('respaldo.html','utf8');
 const context=vm.createContext({crypto:webcrypto,TextEncoder,document:{getElementById:()=>({})}});
 vm.runInContext(html.match(/<script>([\s\S]*?)<\/script>/)[1],context);
 const data={reports:[{id:'existing',photos:[{data:'original-photo'}]}],actions:[],plans:[],users:[{id:'user',passwordHash:'excluded'}],notices:[],reads:{}};

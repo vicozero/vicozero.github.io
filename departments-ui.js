@@ -22,23 +22,25 @@
     const table=by('departmentsTable');
     if(!table)return;
     const canEdit=allowed();
+    const registered=new Set(items.map(d=>d.id));
+    const rows=globalThis.SMDepartments?.catalog()||items;
     const summary=by('departmentSummary');
     if(summary){
-      const active=items.filter(d=>d.activo!==false).length;
-      const alerts=globalThis.SMDepartments?.duplicateAliases(items)||[];
+      const active=rows.filter(d=>d.activo!==false).length;
+      const alerts=globalThis.SMDepartments?.duplicateAliases(rows)||[];
       summary.innerHTML='<article class="kpi-card"><span class="kpi-label">Departamentos activos</span><span class="kpi-value">'+active+'</span></article>'+
         '<article class="kpi-card"><span class="kpi-label">Registrados</span><span class="kpi-value">'+items.length+'</span></article>'+
         '<article class="kpi-card"><span class="kpi-label">Aliases duplicados</span><span class="kpi-value">'+(alerts.length?esc(alerts.length):'0')+'</span></article>';
     }
     table.innerHTML='<thead><tr><th>ID ESTABLE</th><th>NOMBRE</th><th>ALIASES</th><th>VIGENCIA</th><th>ESTADO</th>'+(canEdit?'<th></th>':'')+'</tr></thead><tbody>'+
-      (items.length?items.map(dep=>'<tr><td><code>'+esc(dep.id)+'</code></td><td class="row-main"><strong>'+esc(dep.name)+'</strong></td><td>'+esc((dep.aliases||[]).join(', '))+'</td><td>'+esc((dep.validFrom||'—')+' al '+(dep.validTo||'—'))+'</td><td>'+(dep.activo===false?'Inactivo':'Activo')+'</td>'+
-        (canEdit?'<td><button class="row-edit" data-edit-department="'+esc(dep.id)+'">Editar</button></td>':'')+'</tr>').join(''):'<tr><td colspan="'+(canEdit?6:5)+'">No hay departamentos registrados.</td></tr>')+'</tbody>';
-    table.querySelectorAll('[data-edit-department]').forEach(btn=>btn.onclick=()=>openEditor(items.find(d=>d.id===btn.dataset.editDepartment)));
+      (rows.length?rows.map(dep=>'<tr><td><code>'+esc(dep.id)+'</code></td><td class="row-main"><strong>'+esc(dep.name)+'</strong></td><td>'+esc((dep.aliases||[]).join(', '))+'</td><td>'+esc((dep.validFrom||'—')+' al '+(dep.validTo||'—'))+'</td><td>'+(!registered.has(dep.id)?'Catálogo base · por registrar':dep.activo===false?'Inactivo':'Activo')+'</td>'+
+        (canEdit?'<td><button class="row-edit" data-edit-department="'+esc(dep.id)+'">'+(registered.has(dep.id)?'Editar':'Registrar')+'</button></td>':'')+'</tr>').join(''):'<tr><td colspan="'+(canEdit?6:5)+'">No hay departamentos registrados.</td></tr>')+'</tbody>';
+    table.querySelectorAll('[data-edit-department]').forEach(btn=>btn.onclick=()=>openEditor(rows.find(d=>d.id===btn.dataset.editDepartment),!registered.has(btn.dataset.editDepartment)));
   }
-  function openEditor(dep){
+  function openEditor(dep,register=false){
     const form=by('departmentForm');
     if(!form)return;
-    editing=dep||null;
+    editing=register?null:(dep||null);
     form.elements.id.value=dep?.id||'';
     form.elements.id.readOnly=!!dep;
     form.elements.name.value=dep?.name||'';
@@ -46,7 +48,7 @@
     form.elements.activo.value=dep?.activo===false?'false':'true';
     form.elements.validFrom.value=dep?.validFrom||'';
     form.elements.validTo.value=dep?.validTo||'';
-    by('departmentEditorTitle').textContent=dep?'Editar departamento':'Nuevo departamento';
+    by('departmentEditorTitle').textContent=dep&&!register?'Editar departamento':'Nuevo departamento';
     by('departmentEditor').showModal();
   }
   async function load(){

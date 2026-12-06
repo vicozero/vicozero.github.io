@@ -10,27 +10,27 @@ export async function connectPortal(app,user,perms,database=null){
  const isAdmin=isPrincipal||profile.data().role==='admin';
  const me={...profile.data(),id:user.uid,role:isAdmin?'admin':profile.data().role,isOwner:isPrincipal,isPrincipal,departmentId:''};
  if(!isAdmin&&profile.data().role==='admin')throw Error('Tu perfil requiere revisión. Contacta al encargado de la administración.');
- me.permissions={...(perms[me.role]||perms.member),...(me.permissions||{})};
+ me.permissions={...Object.fromEntries(Object.keys(perms[me.role]||perms.member||{}).map(key=>[key,false])),...(me.permissions||{})};
  if(isAdmin)me.permissions={...perms.admin};
  const allProfiles=await getDocs(collection(db,'profiles'));
  const directory=allProfiles.docs.map(d=>({...d.data(),id:d.id})).filter(u=>u.active);
  // Catálogo remoto opcional: si aún no existe, se usa el catálogo embebido sin romper nada.
  const departmentDocs=await getDocs(collection(db,'departments'));
- const departments=departmentDocs.docs.map(d=>({...d.data(),id:d.id})).filter(d=>d.activo!==false).sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'es'));
+ const departments=departmentDocs.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'es'));
  if(departments.length&&globalThis.SMDepartments?.setCatalog)globalThis.SMDepartments.setCatalog(departments);
  const clean=x=>JSON.parse(JSON.stringify(x));
  const normalize=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().replace(/\s+/g,' ').toLowerCase();
  // FASE 2: resolución aditiva de departamentos. Nunca sustituye department/unit/area/unidad.
  const departmentCatalog=()=>Array.isArray(globalThis.SM_DEPARTMENTS)&&globalThis.SM_DEPARTMENTS.length?globalThis.SM_DEPARTMENTS:(globalThis.SAFETY?.departments||globalThis.SMDepartments?.defaults||[]);
  const departmentId=value=>{const key=normalize(value);if(!key)return '';return departmentCatalog().find(d=>d.activo!==false&&(normalize(d.id)===key||normalize(d.name)===key||(d.aliases||[]).some(a=>normalize(a)===key)))?.id||''};
- const departmentOf=record=>record&&typeof record==='object'?departmentId(record.departmentId||record.department||record.unit||record.area||record.unidad||''):'';
+ const departmentOf=record=>record&&typeof record==='object'?(record.departmentId?departmentId(record.departmentId):[record.department,record.unit,record.area,record.unidad].map(departmentId).find(Boolean)||''):'';
  const departmentName=value=>{const key=departmentId(value);return key?(departmentCatalog().find(d=>d.id===key)?.name||key):String(value||'').trim()};
  const validDate=value=>/^\d{4}-\d{2}-\d{2}$/.test(value||'')&&!Number.isNaN(Date.parse(value))&&new Date(value).toISOString().slice(0,10)===value;
  const unitAllowed=record=>{
   if(isAdmin||!me.restrictUnits)return true;
   const legacy=Array.isArray(me.allowedUnits)?me.allowedUnits:[],ids=Array.isArray(me.allowedUnitIds)?me.allowedUnitIds:[];
-  if(!legacy.length&&!ids.length)return true;
-  if(legacy.some(unit=>normalize(unit)===normalize(record.unit||record.area||record.unidad)))return true;
+  if(!legacy.length&&!ids.length)return false;
+  if(legacy.some(unit=>normalize(unit)&&[record.unit,record.area,record.unidad].some(v=>normalize(unit)===normalize(v))))return true;
   const did=record.departmentId||departmentOf(record);
   return ids.length>0&&ids.includes(did);
  };
@@ -48,7 +48,9 @@ export async function connectPortal(app,user,perms,database=null){
   if(matches.length>1)return {target:null,matchedBy:'name',ambiguous:true,missing:false,matches:matches.map(p=>({id:p.id,name:p.name,unit:p.unit||''}))};
   return {target:null,matchedBy:'name',ambiguous:false,missing:true};
  }
+ const scopedCollections=['reports','actions','plans','findings','criticalControls','incidents','workPermits','contractors','maintenanceHandoffs','recurrenceConfirmations'];
  async function list(col){
+   if(!isAdmin&&['reports','actions','plans'].includes(col)&&me.permissions[col==='plans'?'program':col]!==true)throw Error('Sin permiso de consulta para esta colección.');
    let target=collection(db,col);
    const seesAllRecords=isAdmin||!!(me.permissions&&me.permissions.view_all);
    if(col==='notices'){
@@ -63,7 +65,7 @@ export async function connectPortal(app,user,perms,database=null){
      target=query(target,or(where('ownerAccountId','==',me.id),where('assignedAccountId','==',me.id)));
    }
    let documents;
-   if(['reports','actions','plans','findings'].includes(col)&&!isAdmin&&me.restrictUnits&&((Array.isArray(me.allowedUnits)&&me.allowedUnits.length)||(Array.isArray(me.allowedUnitIds)&&me.allowedUnitIds.length))){
+   if(scopedCollections.includes(col)&&!isAdmin&&me.restrictUnits){
      // Legacy unit aliases remain readable; query constraints enforce the same server rules.
      const found=new Map();
      for(const unit of (Array.isArray(me.allowedUnits)?me.allowedUnits:[]))for(const field of ['unit','area','unidad']){
@@ -105,10 +107,7 @@ export async function connectPortal(app,user,perms,database=null){
      }
      return row;
    }));
-   if(['reports','actions','plans'].includes(col)&&!isAdmin&&me.restrictUnits&&((Array.isArray(me.allowedUnits)&&me.allowedUnits.length)||(Array.isArray(me.allowedUnitIds)&&me.allowedUnitIds.length))){
-     const allowed=(Array.isArray(me.allowedUnits)?me.allowedUnits:[]).map(u=>String(u).toLowerCase().trim()),allowedIds=Array.isArray(me.allowedUnitIds)?me.allowedUnitIds:[];
-     return rows.filter(r=>{const unit=String(r.unit||r.area||r.unidad||'').toLowerCase().trim();return allowed.includes(unit)||allowedIds.includes(r.departmentId||departmentOf(r));});
-   }
+   if(scopedCollections.includes(col)&&!isAdmin&&me.restrictUnits)return rows.filter(unitAllowed);
    return rows;
  }
  const nativeFetch=window.fetch.bind(window);
@@ -126,16 +125,16 @@ export async function connectPortal(app,user,perms,database=null){
        // se leen con el mismo alcance de unidad que el resto del portal.
        const opsKinds=['criticalControls','incidents','workPermits','contractors','maintenanceHandoffs'];
        if(method==='GET'){
-         const data={};
+         const data={unavailableCollections:[]};
          for(const name of [...opsKinds,'findings','actions','plans','reports']){
-           try{data[name]=await list(name);}catch(_error){data[name]=[];}
+           try{data[name]=await list(name);}catch(_error){data[name]=[];data.unavailableCollections.push(name);}
          }
-         try{data.recurrences=await list('recurrenceConfirmations');}catch(_error){data.recurrences=[];}
+         try{data.recurrences=await list('recurrenceConfirmations');}catch(_error){data.recurrences=[];data.unavailableCollections.push('recurrences');}
          try{
            const reads=await getDoc(doc(db,'opsAlertReads',me.id));
            const items=reads.exists()&&reads.data().items&&typeof reads.data().items==='object'?reads.data().items:{};
            data.alerts=Object.entries(items).map(([key,value])=>({id:String(value&&value.id||key),dedupeKey:key,read:!value||value.read!==false}));
-         }catch(_error){data.alerts=[];}
+         }catch(_error){data.alerts=[];data.unavailableCollections.push('alerts');}
          return response(data);
        }
        if(method!=='POST')return response({error:'Metodo no permitido.'},405);
@@ -161,7 +160,7 @@ export async function connectPortal(app,user,perms,database=null){
        const reference=doc(db,collectionName,recordId);
        const saved=await runTransaction(db,async tx=>{
          const prior=await tx.get(reference),old=prior.exists()?prior.data():null;
-         if(old&&!isAdmin&&old.ownerAccountId!==me.id)throw Error('No tienes acceso a este registro.');
+         if(!isAdmin&&((old&&!owns(old))||!unitAllowed(opsRecord)||(old&&!unitAllowed(old))))throw Error('No tienes acceso a este registro o departamento.');
          const now=serverTimestamp();
          const resolvedDepartment=opsRecord.departmentId?(departmentId(opsRecord.departmentId)||String(opsRecord.departmentId)):departmentOf(opsRecord);
          const next={...opsRecord,id:recordId,ownerAccountId:old&&old.ownerAccountId||me.id,createdBy:old&&old.createdBy||me.id,
@@ -234,7 +233,7 @@ export async function connectPortal(app,user,perms,database=null){
         const now=new Date().toISOString(),activo=body.activo===false||body.activo==='false'?false:true;
         const record=clean({id:idKey,name:String(body.name).trim(),aliases,activo,validFrom:String(body.validFrom||''),validTo:String(body.validTo||''),createdAt:old?.createdAt||now,createdBy:old?.createdBy||me.id,updatedAt:now,updatedBy:me.id});
         await setDoc(ref,record);
-        const catalog=(await getDocs(collection(db,'departments'))).docs.map(d=>({...d.data(),id:d.id})).filter(d=>d.activo!==false);
+        const catalog=(await getDocs(collection(db,'departments'))).docs.map(d=>({...d.data(),id:d.id}));
         if(catalog.length&&globalThis.SMDepartments?.setCatalog)globalThis.SMDepartments.setCatalog(catalog);
         return response(record);
       }
@@ -317,10 +316,7 @@ if(['reports','actions','plans'].includes(col)){
        }
        if(!['PUT','POST'].includes(method))return response({error:'Método no permitido.'},405);
        
-       if(!isAdmin&&me.restrictUnits&&((Array.isArray(me.allowedUnits)&&me.allowedUnits.length)||(Array.isArray(me.allowedUnitIds)&&me.allowedUnitIds.length))){
-         const unit=String(body.unit||body.area||body.unidad||'').toLowerCase().trim(),dep=body.departmentId||departmentOf(body)||'';
-         const legacyOk=unit&&(Array.isArray(me.allowedUnits)?me.allowedUnits:[]).map(u=>String(u).toLowerCase().trim()).includes(unit);const idsOk=dep&&(me.allowedUnitIds||[]).includes(dep);if(!legacyOk&&!idsOk)throw Error('No tienes permiso para este departamento/unidad/área.');
-       }
+       if(!isAdmin&&!unitAllowed(body))throw Error('No tienes permiso para este departamento/unidad/área.');
        if(!isAdmin&&col==='reports'&&!me.permissions.edit_reports)throw Error('No tienes permiso para editar formatos.');
        if(!isAdmin&&col==='actions'&&!me.permissions.edit_actions)throw Error('No tienes permiso para editar acciones.');
        if(!isAdmin&&col==='plans')throw Error('El programa mensual solo lo administra la cuenta principal.');
@@ -397,7 +393,7 @@ if(['reports','actions','plans'].includes(col)){
        const people=await currentDirectory();
        const [reports,actions,plans]=await Promise.all([list('reports'),list('actions'),list('plans')]);
         const departmentCatalogRows=(await getDocs(collection(db,'departments'))).docs.map(d=>({...d.data(),id:d.id}));
-        if(departmentCatalogRows.length&&globalThis.SMDepartments?.setCatalog)globalThis.SMDepartments.setCatalog(departmentCatalogRows.filter(d=>d.activo!==false));
+        if(departmentCatalogRows.length&&globalThis.SMDepartments?.setCatalog)globalThis.SMDepartments.setCatalog(departmentCatalogRows);
         const allRecords=[...reports.map(r=>({...r,_collection:'reports'})),...actions.map(r=>({...r,_collection:'actions'})),...plans.map(r=>({...r,_collection:'plans'}))];
        const nameGroups={}; for(const p of people){const k=normalize(p.name);if(!k)continue;(nameGroups[k]=nameGroups[k]||[]).push({id:p.id,name:p.name,unit:p.unit||''});}
        const homonyms=Object.values(nameGroups).filter(g=>g.length>1);

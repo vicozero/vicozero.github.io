@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
-import {JSDOM} from './.qa/node_modules/jsdom/lib/api.js';
+import {JSDOM} from 'jsdom';
 
 for(const blocked of [false,true]){
  const dom=new JSDOM('<div id="accessScreen"><div class="access-card"></div></div><div id="appRoot" hidden></div><div id="toast"></div><button data-theme-toggle></button>',{url:'https://test.local',runScripts:'outside-only'}),w=dom.window;

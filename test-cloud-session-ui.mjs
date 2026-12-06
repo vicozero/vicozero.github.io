@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
-import {JSDOM} from './.qa/node_modules/jsdom/lib/api.js';
+import {JSDOM} from 'jsdom';
 
 const source=fs.readFileSync('cloud-sessions.js','utf8')
   .replace(/^import .*firebase-firestore.js';/m,'const {doc,collection,setDoc,updateDoc,serverTimestamp,getDocs,getDoc,runTransaction}=globalThis.sessionTestAdapter;')

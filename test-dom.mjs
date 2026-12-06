@@ -1,4 +1,4 @@
-import fs from 'node:fs';import assert from 'node:assert/strict';import crypto from 'node:crypto';import {JSDOM,VirtualConsole} from './.qa/node_modules/jsdom/lib/api.js';
+import fs from 'node:fs';import assert from 'node:assert/strict';import crypto from 'node:crypto';import {JSDOM,VirtualConsole} from 'jsdom';
 const worker=(await import('data:text/javascript;base64,'+Buffer.from('const ASSETS={};\n'+fs.readFileSync('worker/report-rules.js','utf8')+'\n'+fs.readFileSync('worker/accounts.js','utf8')+'\n'+fs.readFileSync('worker/app.js','utf8')).toString('base64'))).default;
 const memory=new Map();const bucket={async list({prefix}){return{objects:[...memory.keys()].filter(k=>k.startsWith(prefix)).map(key=>({key})),truncated:false}},async get(key){const v=memory.get(key);return v?{etag:crypto.createHash('sha256').update(v).digest('hex'),json:async()=>JSON.parse(v)}:null},async put(key,v,{onlyIf}){const p=await this.get(key);if(onlyIf.etagMatches&&p?.etag!==onlyIf.etagMatches||onlyIf.etagDoesNotMatch==='*'&&p)return null;memory.set(key,v);return{key}}};
 const errors=[],console=new VirtualConsole();console.on('jsdomError',e=>errors.push(e.message));

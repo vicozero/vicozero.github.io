@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import {JSDOM,VirtualConsole} from './.qa/node_modules/jsdom/lib/api.js';
+import {JSDOM,VirtualConsole} from 'jsdom';
 
 // La portada pública no debe consultar /api/ hasta que exista una sesión.
 const errors=[],virtualConsole=new VirtualConsole();

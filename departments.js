@@ -20,7 +20,7 @@
 
   function catalog(){
     const list=active||root.SM_DEPARTMENTS||root.SAFETY?.departments||defaults;
-    return Array.isArray(list)&&list.length?list:defaults;
+    const byId=new Map(defaults.map(d=>[d.id,d]));for(const d of (Array.isArray(list)?list:[])){if(d?.id)byId.set(d.id,{...byId.get(d.id),...d})}return [...byId.values()];
   }
   function id(value){
     const key=norm(value);
@@ -29,7 +29,8 @@
   }
   function of(record){
     if(!record||typeof record!=='object')return '';
-    return id(record.departmentId||record.department||record.unit||record.area||record.unidad||'');
+    if(record.departmentId)return id(record.departmentId);
+    return [record.department,record.unit,record.area,record.unidad].map(id).find(Boolean)||'';
   }
   function name(value){
     const key=id(value);
@@ -63,8 +64,8 @@
   function setCatalog(list){
     active=Array.isArray(list)&&list.length?list:null;
     const value=catalog();
-    root.SM_DEPARTMENTS=value;
-    if(root.SAFETY)root.SAFETY.departments=value;
+    root.SM_DEPARTMENTS=value.filter(d=>d.activo!==false);
+    if(root.SAFETY)root.SAFETY.departments=root.SM_DEPARTMENTS;
     return value;
   }
 

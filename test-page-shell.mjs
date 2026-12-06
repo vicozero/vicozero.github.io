@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
-import {JSDOM,VirtualConsole} from './.qa/node_modules/jsdom/lib/api.js';
+import {JSDOM,VirtualConsole} from 'jsdom';
 import {searchStandards,officialSource} from './regulatory-core.js';
 const html=fs.readFileSync('index.html','utf8');
 const shell=vm.runInNewContext(fs.readFileSync('sw.js','utf8').match(/const APP_SHELL = (\[[\s\S]*?\]);/)[1]);
