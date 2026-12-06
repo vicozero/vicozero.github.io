@@ -117,5 +117,5 @@ SAFETY.departmentId=function(value){
   const found=(SAFETY.departments||[]).find(d=>d.activo!==false&&(SAFETY.departmentNormalize(d.id)===key||SAFETY.departmentNormalize(d.name)===key||(d.aliases||[]).some(a=>SAFETY.departmentNormalize(a)===key)));
   return found?.id||'';
 };
-SAFETY.departmentOf=function(record){return record&&typeof record==='object'?SAFETY.departmentId(record.departmentId||record.department||record.unit||record.area||record.unidad||''):''};
+SAFETY.departmentOf=function(record){return globalThis.SMDepartments?.of(record)||(record&&typeof record==='object'?SAFETY.departmentId(record.departmentId||record.department||record.unit||record.area||record.unidad||''):'')};
 SAFETY.departmentName=function(value){const key=SAFETY.departmentId(value);return key?((SAFETY.departments||[]).find(d=>d.id===key)?.name||key):String(value||'').trim()};
