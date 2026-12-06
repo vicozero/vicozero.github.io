@@ -159,9 +159,17 @@ function installStore(currentUser, isFirebaseAdmin=false){
     // contrato que /api/ops en la nube; jamas simula una sincronizacion.
     if(path==='ops'){
       const opsKinds=['criticalControls','incidents','workPermits','contractors','maintenanceHandoffs'];
+      const opsScope=r=>me.role==='admin'||!me.restrictUnits||(
+        (me.allowedUnitIds||[]).includes(r.departmentId||globalThis.SAFETY?.departmentOf?.(r)||'')||
+        [r.unit,r.area,r.unidad].filter(Boolean).some(value=>(me.allowedUnits||[]).includes(value)));
+      const opsOwn=r=>r.ownerAccountId===me.id||r.assignedAccountId===me.id;
+      const opsRead=r=>opsScope(r)&&(me.role==='admin'||me.permissions?.view_all===true||opsOwn(r));
       if(method==='GET'){
         const payload={};
-        for(const name of [...opsKinds,'findings','actions','plans','reports','recurrences'])payload[name]=Array.isArray(data[name])?data[name]:[];
+        for(const name of [...opsKinds,'findings','actions','plans','reports','recurrences']){
+          const rows=data[name==='recurrences'?'recurrenceConfirmations':name]||[];
+          payload[name]=(Array.isArray(rows)?rows:[]).filter(opsRead);
+        }
         const items=data.opsAlertReads&&data.opsAlertReads[me.id]&&data.opsAlertReads[me.id].items||{};
         payload.alerts=Object.entries(items).map(([key,value])=>({id:String(value&&value.id||key),dedupeKey:key,read:!value||value.read!==false}));
         return json(payload);
@@ -186,6 +194,7 @@ function installStore(currentUser, isFirebaseAdmin=false){
       if(!recordId||recordId.includes('/'))return json({error:'Identificador invalido.'},400);
       const list=Array.isArray(data[collectionName])?data[collectionName]:[];
       const existing=list.find(row=>row.id===recordId);
+      if(!opsScope(opsRecord)||(existing&&me.role!=='admin'&&(!opsScope(existing)||!opsOwn(existing))))return json({error:'No tienes permiso para este registro o departamento.'},403);
       const next={...opsRecord,id:recordId,ownerAccountId:existing&&existing.ownerAccountId||me.id,createdBy:existing&&existing.createdBy||me.id,
         createdAt:existing&&existing.createdAt||new Date().toISOString(),updatedAt:new Date().toISOString(),updatedBy:me.name,revision:(existing&&existing.revision||0)+1};
       if(!next.departmentId&&opsRecord.area)next.departmentId=opsRecord.area;
@@ -337,7 +346,7 @@ function installStore(currentUser, isFirebaseAdmin=false){
     if(['reports','actions','plans'].includes(collection)){
       data[collection]=data[collection]||[]; const list=data[collection];
       // Read permission: admin sees all; others see own/assigned
-      const unitAllowed=(r)=>{ if(!me.restrictUnits)return true; const legacy=Array.isArray(me.allowedUnits)?me.allowedUnits:[],ids=Array.isArray(me.allowedUnitIds)?me.allowedUnitIds:[]; if(!legacy.length&&!ids.length)return true; const ru=(r.unit||r.area||r.unidad||'').toString().toLowerCase().trim(); const did=r.departmentId||globalThis.SAFETY?.departmentOf?.(r)||''; if(!ru&&!did)return me.role==='admin'; return legacy.some(u=>u.toString().toLowerCase().trim()===ru)||ids.includes(did); };
+      const unitAllowed=(r)=>{ if(me.role==='admin'||!me.restrictUnits)return true; const legacy=Array.isArray(me.allowedUnits)?me.allowedUnits:[],ids=Array.isArray(me.allowedUnitIds)?me.allowedUnitIds:[]; if(!legacy.length&&!ids.length)return false; const ru=(r.unit||r.area||r.unidad||'').toString().toLowerCase().trim(); const did=r.departmentId||globalThis.SAFETY?.departmentOf?.(r)||''; if(!ru&&!did)return me.role==='admin'; return legacy.some(u=>u.toString().toLowerCase().trim()===ru)||ids.includes(did); };
       const canReadRec=(r)=>{ if(!unitAllowed(r)) return false; return (me.role==='admin' || (me.permissions&&me.permissions.view_all)) || (collection==='plans' ? r.assignedAccountId===me.id : collection==='actions' ? (r.assignedAccountId===me.id||r.ownerAccountId===me.id) : r.ownerAccountId===me.id); };
       if(method==='GET'){
         if(id){ const rec=list.find(x=>x.id===id); return rec && canReadRec(rec) ? json(rec) : json(null); }
@@ -349,11 +358,7 @@ function installStore(currentUser, isFirebaseAdmin=false){
         const rec={...body,id:recId,revision:((prev&&prev.revision)||0)+1,updated:new Date().toISOString()};
         if(!rec.departmentId){const resolved=globalThis.SAFETY?.departmentOf?.(rec)||'';if(resolved)rec.departmentId=resolved;}
         // unit restriction enforcement
-        if(me.restrictUnits && ((Array.isArray(me.allowedUnits)&&me.allowedUnits.length)||(Array.isArray(me.allowedUnitIds)&&me.allowedUnitIds.length)) && me.role!=='admin' && !(me.permissions&&me.permissions.view_all)){
-          const ru=(rec.unit||rec.area||rec.unidad||'').toString().toLowerCase().trim(),did=rec.departmentId||globalThis.SAFETY?.departmentOf?.(rec)||'';
-          const legacyOk=ru&&me.allowedUnits.some(u=>u.toString().toLowerCase().trim()===ru),idsOk=did&&me.allowedUnitIds.includes(did);
-          if(!legacyOk&&!idsOk) return json({error:'No tienes permiso para este departamento/unidad/área.'},403);
-        }
+        if(me.role!=='admin'&&(!unitAllowed(rec)||(prev&&!canReadRec(prev)))) return json({error:'No tienes permiso para este registro o departamento.'},403);
         // edit permission checks
         if(collection==='reports' && !(me.permissions&&me.permissions.edit_reports) && me.role!=='admin') return json({error:'No tienes permiso para editar formatos.'},403);
         if(collection==='actions' && !(me.permissions&&me.permissions.edit_actions) && me.role!=='admin') return json({error:'No tienes permiso para editar acciones.'},403);
