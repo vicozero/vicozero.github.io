@@ -36,20 +36,20 @@ service firebase.storage {
     function allowedUnit(data) {
       let legacy = profile().get('allowedUnits', []);
       let ids = profile().get('allowedUnitIds', []);
-      return !profile().get('restrictUnits', false) || (legacy.size() == 0 && ids.size() == 0)
-        || data.get('unit', '') in legacy
-        || data.get('area', '') in legacy
-        || data.get('unidad', '') in legacy
+      return !profile().get('restrictUnits', false)
+        || (data.get('unit', '') != '' && data.get('unit', '') in legacy)
+        || (data.get('area', '') != '' && data.get('area', '') in legacy)
+        || (data.get('unidad', '') != '' && data.get('unidad', '') in legacy)
         || (ids.size() > 0 && data.get('departmentId', '') in ids);
     }
     function canViewAll() {
       return profile().get('permissions', {}).get('view_all', false) == true;
     }
     function canRead(kind) {
-      return profile().get('permissions', {}).get(kind, true) == true;
+      return profile().get('permissions', {}).get(kind, false) == true;
     }
     function canEdit(kind) {
-      return profile().get('permissions', {}).get(kind, true) == true;
+      return profile().get('permissions', {}).get(kind, false) == true;
     }
     function recordAllowed(kind, id, edit) {
       let data = firestore.get(/databases/(default)/documents/$(kind)/$(id)).data;
