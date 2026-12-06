@@ -5,7 +5,7 @@
   if(!A){console.warn('Núcleo avanzado no disponible.');return;}
   const by=id=>document.getElementById(id);
   const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const state={findings:[],templates:[],alerts:[],audit:[],reports:null,actions:null,view:'advancedDashboard',filters:{},expanded:new Set(),kanban:false};
+  const state={findings:[],templates:[],alerts:[],audit:[],reports:null,actions:null,plans:[],view:'advancedDashboard',filters:{},expanded:new Set(),kanban:false};
   const can=(key)=>{const p=globalThis.AUTH?.user?.permissions||{};return globalThis.AUTH?.user?.role==='admin'||p[key]===true;};
   const toast=message=>{const el=by('toast');if(!el)return;el.textContent=message;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),4200)};
   const api=async(path,options)=>{const res=await fetch('/api/'+path,options);const data=await res.json().catch(()=>({}));if(!res.ok)throw Error(data.error||'No se pudo completar la operación.');return data};
@@ -29,7 +29,7 @@
       ['dashboard','reports','program','actions','progress','team','users','notices','departments'].forEach(id=>{const el=by(id);if(el)el.hidden=true});
       document.querySelectorAll('[data-view]').forEach(button=>button.classList.toggle('active',button.dataset.view===view));
       const title=VIEWS[view];if(title){if(by('pageTitle'))by('pageTitle').textContent=title[0];if(by('pageSubtitle'))by('pageSubtitle').textContent=title[1];if(by('crumb'))by('crumb').textContent=title[0]}
-      document.body.dataset.view=view;document.body.classList.remove('nav-open');
+      document.body.dataset.view=view;document.body.classList.remove('nav-open');by('menuToggle')?.setAttribute('aria-expanded','false');
       render(view);return;
     }
     document.querySelectorAll('.advanced-view').forEach(section=>section.hidden=true);
@@ -68,32 +68,28 @@
   function data(){
     const reports=Array.isArray(globalThis.reports)&&globalThis.reports.length?globalThis.reports:(state.reports||[]);
     const actions=Array.isArray(globalThis.actions)&&globalThis.actions.length?globalThis.actions:(state.actions||[]);
-    return {reports,actions,findings:state.findings,plans:Array.isArray(globalThis.plans)?globalThis.plans:[]};
+    return {reports,actions,findings:state.findings,plans:state.plans||[]};
   }
   function currentFilters(){
-    const f={...state.filters};
-    const period=by('advancedPeriod');if(period?.value)f.period=period.value;
-    const unit=by('advancedUnit');if(unit?.value)f.unitId=unit.value;
-    const dep=by('advancedDepartment');if(dep?.value)f.departmentId=dep.value;
-    const sup=by('advancedSupervisor');if(sup?.value)f.supervisor=sup.value;
-    const type=by('advancedType');if(type?.value)f.inspectionType=type.value;
-    return f;
+    return {period:by('period')?.value||A.today().slice(0,7),...state.filters};
   }
   function filterBar(){
-    const units=[...new Set(data().reports.map(r=>r.unit||r.unitId||'').filter(Boolean))];
+    const units=[...new Set([...data().reports,...data().actions,...data().plans].map(r=>r.unit||r.unitId||'').filter(Boolean))];
     const deps=[...new Set([...(globalThis.SM_DEPARTMENTS||[]).map(d=>d.id),...data().reports.map(r=>r.departmentId||r.department||'').filter(Boolean)])];
-    const sups=[...new Set(data().reports.map(r=>r.supervisor||'').filter(Boolean))];
+    const names=new Map();for(const n of [...data().reports.map(r=>r.supervisor),...data().plans.map(r=>r.person),...data().actions.map(r=>r.owner)].filter(Boolean)){const key=A.norm(n).replace(/\s+/g,'');if(!names.has(key)||n.length>names.get(key).length)names.set(key,n)}const sups=[...names.values()];
     const types=[...new Set(data().reports.map(r=>r.type||'').filter(Boolean))];
     return `<div class="advanced-filters">
-      <label>Periodo <input type="month" id="advancedPeriod" value="${esc(state.filters.period||A.today().slice(0,7))}"></label>
-      <label>Unidad <select id="advancedUnit"><option value="">Todas</option>${units.map(v=>`<option>${esc(v)}</option>`).join('')}</select></label>
-      <label>Departamento <select id="advancedDepartment"><option value="">Todos</option>${deps.map(v=>`<option>${esc(v)}</option>`).join('')}</select></label>
-      <label>Supervisor <select id="advancedSupervisor"><option value="">Todos</option>${sups.map(v=>`<option>${esc(v)}</option>`).join('')}</select></label>
-      <label>Tipo <select id="advancedType"><option value="">Todos</option>${types.map(v=>`<option>${esc(v)}</option>`).join('')}</select></label>
+      <label>Periodo <input type="month" id="advancedPeriod" value="${esc(state.filters.period||by('period')?.value||A.today().slice(0,7))}"></label>
+      <label>Unidad <select id="advancedUnit"><option value="">Todas</option>${units.map(v=>`<option value="${esc(v)}" ${state.filters.unitId===v?'selected':''}>${esc(v)}</option>`).join('')}</select></label>
+      <label>Departamento <select id="advancedDepartment"><option value="">Todos</option>${deps.map(v=>`<option value="${esc(v)}" ${state.filters.departmentId===v?'selected':''}>${esc(globalThis.SMDepartments?.name(v)||v)}</option>`).join('')}</select></label>
+      <label>Supervisor <select id="advancedSupervisor"><option value="">Todos</option>${sups.map(v=>`<option value="${esc(v)}" ${state.filters.supervisor===v?'selected':''}>${esc(v)}</option>`).join('')}</select></label>
+      <label>Tipo <select id="advancedType"><option value="">Todos</option>${types.map(v=>`<option value="${esc(v)}" ${state.filters.inspectionType===v?'selected':''}>${esc(v)}</option>`).join('')}</select></label>
     </div>`;
   }
   function bindFilters(){
-    ['advancedPeriod','advancedUnit','advancedDepartment','advancedSupervisor','advancedType'].forEach(id=>{const el=by(id);if(el)el.addEventListener('change',()=>{state.filters=currentFilters();render()})});
+    const body=by(state.view+'Body');if(!body)return;
+    const fields={advancedPeriod:'period',advancedUnit:'unitId',advancedDepartment:'departmentId',advancedSupervisor:'supervisor',advancedType:'inspectionType'};
+    Object.entries(fields).forEach(([id,key])=>{const el=body.querySelector('#'+id);if(el)el.addEventListener('change',()=>{state.filters={...currentFilters(),[key]:el.value};render()})});
   }
 
   function renderDashboard(body){
@@ -239,8 +235,8 @@
     by('advancedMonthlyPdf').onclick=async()=>{if(!PDF)return toast('PDF no disponible.');const matrix=A.complianceMatrix(data(),f);const bytes=await PDF.generateMonthlyReportPDF({period:f.period||A.today().slice(0,7),kpis:kpi,matrix,data:{...data(),findings:state.findings},filters:f});download(new Blob([bytes],{type:'application/pdf'}),'Sierra-Madre-Reporte-Mensual.pdf')};
     by('advancedMonthlyExcel').onclick=()=>{const xml=A.excelXml([{name:'KPIs',columns:[{key:'indicador',label:'Indicador'},{key:'valor',label:'Valor',type:'Number'}],rows:[['supervisionesProgramadas',kpi.supervisionesProgramadas],['supervisionesRealizadas',kpi.supervisionesRealizadas],['cumplimientoMensual',kpi.cumplimientoMensual],['hallazgosAbiertos',kpi.hallazgosAbiertos],['accionesVencidas',kpi.accionesVencidas],['accionesCerradas',kpi.accionesCerradas],['hallazgosCriticos',kpi.hallazgosCriticos]].map(([indicador,valor])=>({indicador,valor}))},{name:'Matriz',columns:[{key:'department',label:'Departamento'},{key:'programado',label:'Programado',type:'Number'},{key:'realizado',label:'Realizado',type:'Number'},{key:'cumplimiento',label:'Cumplimiento %',type:'Number'}],rows:A.complianceMatrix(data(),f).map(r=>({department:r.department,programado:r.programado,realizado:r.realizado,cumplimiento:r.cumplimiento}))}]);download(new Blob([xml],{type:'application/vnd.ms-excel'}),'Sierra-Madre-Reporte-Mensual.xls')};
     const actions=data().actions.filter(a=>a.due&&!['Cerrado','Cancelado'].includes(a.status));
-    by('advancedReschedule').innerHTML=actions.length?`<div class="advanced-table-wrap"><table><thead><tr><th>Acción</th><th>Responsable</th><th>Fecha original</th><th>Compromiso</th><th>Motivo</th><th></th></tr></thead><tbody>${actions.map(a=>`<tr><td>${esc(a.folio||a.id)}</td><td>${esc(a.owner||'')}</td><td>${esc(a.originalDue||a.start||'')}</td><td>${esc(a.due)}</td><td><input data-reschedule-reason="${esc(a.id)}" placeholder="Motivo de la reprogramación"></td><td><button class="secondary" data-reschedule="${esc(a.id)}">Reprogramar</button></td></tr>`).join('')}</tbody></table></div>`:'<p class="muted">No hay acciones con compromiso pendiente.</p>';
-    by('advancedReschedule').querySelectorAll('[data-reschedule]').forEach(button=>button.onclick=async()=>{const action=data().actions.find(a=>a.id===button.dataset.reschedule);const reason=document.querySelector(`[data-reschedule-reason="${action.id}"]`)?.value||'';try{const updated=A.reschedule(action,action.due,reason,globalThis.AUTH?.user);await api('actions/'+action.id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(updated)});toast('Reprogramación registrada con fecha original e historial.')}catch(error){toast(error.message)}});
+    by('advancedReschedule').innerHTML=actions.length?`<div class="advanced-table-wrap"><table><thead><tr><th>Acción</th><th>Responsable</th><th>Fecha original</th><th>Compromiso</th><th>Motivo</th><th></th></tr></thead><tbody>${actions.map(a=>`<tr><td>${esc(a.folio||a.id)}</td><td>${esc(a.owner||'')}</td><td>${esc(a.originalDue||a.start||'')}</td><td>${esc(a.due)}</td><td><input type="date" aria-label="Nueva fecha compromiso" data-reschedule-date="${esc(a.id)}" value="${esc(a.due)}"><input data-reschedule-reason="${esc(a.id)}" placeholder="Motivo de la reprogramación"></td><td><button class="secondary" data-reschedule="${esc(a.id)}">Reprogramar</button></td></tr>`).join('')}</tbody></table></div>`:'<p class="muted">No hay acciones con compromiso pendiente.</p>';
+    by('advancedReschedule').querySelectorAll('[data-reschedule]').forEach(button=>button.onclick=async()=>{const action=data().actions.find(a=>a.id===button.dataset.reschedule);const reason=document.querySelector(`[data-reschedule-reason="${action.id}"]`)?.value||'';try{const newDue=document.querySelector(`[data-reschedule-date="${action.id}"]`)?.value;const updated=A.reschedule(action,newDue,reason,globalThis.AUTH?.user);await api('actions/'+action.id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(updated)});toast('Reprogramación registrada con fecha original e historial.')}catch(error){toast(error.message)}});
   }
 
   function render(view){
@@ -254,16 +250,18 @@
 
   async function load(){
     try{
-      const [findings,templates,alerts,audit,reports,actions]=await Promise.all([
+      const [findings,templates,alerts,audit,reports,actions,plans]=await Promise.all([
         fetch('/api/findings',{cache:'no-store'}).then(r=>r.ok?r.json():[]),
         fetch('/api/inspectionTemplates',{cache:'no-store'}).then(r=>r.ok?r.json():[]),
         fetch('/api/advanceAlerts',{cache:'no-store'}).then(r=>r.ok?r.json():[]),
         fetch('/api/auditTrail',{cache:'no-store'}).then(r=>r.ok?r.json():[]),
         fetch('/api/reports',{cache:'no-store'}).then(r=>r.ok?r.json():[]),
-        fetch('/api/actions',{cache:'no-store'}).then(r=>r.ok?r.json():[])
+        fetch('/api/actions',{cache:'no-store'}).then(r=>r.ok?r.json():[]),
+        fetch('/api/plans',{cache:'no-store'}).then(r=>r.ok?r.json():[])
       ]);
       state.reports=Array.isArray(reports)?reports:[];
       state.actions=Array.isArray(actions)?actions:[];
+      state.plans=Array.isArray(plans)?plans:[];
       state.findings=Array.isArray(findings)?findings:[];
       state.templates=Array.isArray(templates)&&templates.length?templates:[{id:'general',name:'Supervisión general',checks:['Cumplimiento de controles','Condiciones del área','EPP','Documentación']}];
       state.alerts=Array.isArray(alerts)?alerts:[];
@@ -274,7 +272,7 @@
   function start(){
     if(!ensureShell())return;
     const refresh=()=>{load();setTimeout(load,600)};
-    window.addEventListener('sm:live',event=>{if(['findings','inspectionTemplates','advanceAlerts','auditTrail','reports','actions'].includes(event.detail?.collection))load()});
+    window.addEventListener('sm:live',event=>{if(['findings','inspectionTemplates','advanceAlerts','auditTrail','reports','actions','plans'].includes(event.detail?.collection))load()});
     document.addEventListener('click',event=>{const b=event.target.closest('[data-view]');if(b&&b.dataset.view.startsWith('advanced'))openView(b.dataset.view)});
     installNavigate();
     if(globalThis.AUTH?.user){refresh();return;}
