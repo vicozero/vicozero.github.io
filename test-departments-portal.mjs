@@ -24,8 +24,8 @@ try{
     const db=ctx.firestore();
     await setDoc(doc(db,'security/authority'),{administratorUid:own});
     await setDoc(doc(db,'profiles',own),{id:own,name:'Admin test',role:'admin',active:true,revision:0});
-    await setDoc(doc(db,'profiles','limited'),{id:'limited',email:'limited@example.test',name:'Limited test',role:'operator',active:true,revision:0,restrictUnits:true,allowedUnitIds:['mina']});
-    await setDoc(doc(db,'profiles','other'),{id:'other',email:'other@example.test',name:'Other test',role:'operator',active:true,revision:0,restrictUnits:true,allowedUnitIds:['planta-beneficio']});
+    await setDoc(doc(db,'profiles','limited'),{id:'limited',email:'limited@example.test',name:'Limited test',role:'operator',active:true,revision:0,permissions:{reports:true,edit_reports:true,actions:true,edit_actions:true},restrictUnits:true,allowedUnitIds:['mina']});
+    await setDoc(doc(db,'profiles','other'),{id:'other',email:'other@example.test',name:'Other test',role:'operator',active:true,revision:0,permissions:{reports:true,edit_reports:true,actions:true,edit_actions:true},restrictUnits:true,allowedUnitIds:['planta-beneficio']});
     await setDoc(doc(db,'departments','mina'),{id:'mina',name:'Mina',aliases:['mina','subterránea'],activo:true});
     await setDoc(doc(db,'departments','planta-beneficio'),{id:'planta-beneficio',name:'Planta de Beneficio',aliases:['planta'],activo:true});
   });
