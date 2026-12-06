@@ -7,9 +7,12 @@ try{
  await env.withSecurityRulesDisabled(async context=>{
   const db=context.firestore();
   await setDoc(doc(db,'security/authority'),{administratorUid:'admin-test'});
-  for(const [id,extra] of [['owner-test',{}],['other-test',{}],['inactive-test',{active:false}],['unit-test',{restrictUnits:true,allowedUnits:['Mina']}],['readonly-test',{permissions:{edit_reports:false}}]])await setDoc(doc(db,'profiles',id),{active:true,role:'operator',...extra});
+  for(const [id,extra] of [['owner-test',{}],['other-test',{}],['inactive-test',{active:false}],['unit-test',{restrictUnits:true,allowedUnits:['Mina']}],['readonly-test',{permissions:{reports:true,edit_reports:false}}],['missing-permissions-test',{permissions:{}}],['empty-scope-test',{restrictUnits:true,allowedUnits:[],allowedUnitIds:[]}],['valid-scope-test',{restrictUnits:true,allowedUnitIds:['taller']}]])await setDoc(doc(db,'profiles',id),{active:true,role:'operator',permissions:{reports:true,edit_reports:true},...extra});
   await setDoc(doc(db,'reports/evidence-test'),{ownerAccountId:'owner-test',assignedAccountId:'readonly-test',unit:'Taller'});
   await setDoc(doc(db,'reports/unit-test'),{ownerAccountId:'unit-test',unit:'Taller'});
+  for(const owner of ['missing-permissions-test','empty-scope-test','valid-scope-test']){
+    await setDoc(doc(db,'reports',owner),{ownerAccountId:owner,unit:'Taller',departmentId:'taller'});
+  }
   await setDoc(doc(db,'notices/notice-test'),{fromAccountId:'owner-test',toAccountId:'readonly-test'});
  });
  const object=(id,path)=>ref((id?env.authenticatedContext(id):env.unauthenticatedContext()).storage(),path);
@@ -21,6 +24,16 @@ try{
  await assertFails(uploadBytes(object('owner-test',path),new Uint8Array([4,5,6,7]),options));
  await assertFails(deleteObject(object('owner-test',path)));
  await assertFails(uploadBytes(object('unit-test','evidence/reports/unit-test/photo.png'),bytes,options));
+ // Ausencia de permiso y alcance vacío no habilitan evidencia, ni siquiera propia.
+ for(const id of ['missing-permissions-test','empty-scope-test']){
+   const evidence='evidence/reports/'+id+'/photo.png';
+   await assertSucceeds(uploadBytes(object('admin-test',evidence),bytes,options));
+   await assertFails(getMetadata(object(id,evidence)));
+   await assertFails(uploadBytes(object(id,'evidence/reports/'+id+'/other.png'),bytes,options));
+ }
+ const scoped='evidence/reports/valid-scope-test/photo.png';
+ await assertSucceeds(uploadBytes(object('valid-scope-test',scoped),bytes,options));
+ await assertSucceeds(getMetadata(object('valid-scope-test',scoped)));
  await assertSucceeds(uploadBytes(object('owner-test','notices/notice-test/photo.png'),bytes,options));
  await assertSucceeds(getMetadata(object('readonly-test','notices/notice-test/photo.png')));
  await assertFails(getMetadata(object('other-test','notices/notice-test/photo.png')));
