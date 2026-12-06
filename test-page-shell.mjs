@@ -27,6 +27,41 @@ let received;w.addEventListener('sm:action-from-report',e=>received=e.detail);
 w.document.querySelector('[data-action-from-report]').click();assert.equal(received.id,'first');
 editor.removeAttribute('open');await new Promise(r=>setTimeout(r,0));w.SM_ACTIVE={id:'second'};editor.setAttribute('open','');await new Promise(r=>setTimeout(r,0));
 assert.equal(w.document.querySelectorAll('[data-action-from-report]').length,1);w.document.querySelector('[data-action-from-report]').click();assert.equal(received.id,'second');
+// v22: menús, preferencias, búsqueda del alcance cargado y avisos sin API adicional.
+{
+const app=w.document.getElementById('appRoot');app.hidden=false;
+w.AUTH={user:{id:'qa-reader',role:'operator',active:true,permissions:{reports:true,actions:false,program:true,notices:true,users:false}}};w.SM_CLOUD=true;
+const nav=w.document.querySelector('#sidebar nav'),deny=nav.querySelector('[data-view="actions"]');deny.hidden=true;
+w.document.getElementById('reportList').innerHTML='<article class="report-card">Folio SM-LOCAL-123 · revisión de taller</article>';
+w.document.getElementById('actionTable').innerHTML='<table><tbody><tr><td>RESERVADO-QA-123</td></tr></tbody></table>';
+w.dispatchEvent(new w.Event('sm:auth'));await new Promise(r=>setTimeout(r,0));
+assert(nav.querySelector('[data-ui-group="control"] .v22-nav-items [data-view="reports"]'));
+assert(nav.querySelector('[data-view="reports"] svg.v22-icon'));
+assert.equal(nav.querySelectorAll('.v22-nav-section').length,6);
+const head=nav.querySelector('[data-ui-group="control"] .v22-nav-heading');head.click();assert.equal(head.getAttribute('aria-expanded'),'false');head.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Enter',bubbles:true}));assert.equal(head.getAttribute('aria-expanded'),'true');
+let apiCount=0;w.fetch=()=>{apiCount++;throw Error('UI v22 no puede hacer consultas')};
+const search=w.document.getElementById('v22Search');w.document.getElementById('v22SearchButton').click();assert(search.open);
+const input=search.querySelector('input'),find=term=>{input.value=term;input.dispatchEvent(new w.Event('input',{bubbles:true}));return search.querySelector('.v22-search-results').textContent};
+assert(find('SM-LOCAL-123').includes('SM-LOCAL-123'));
+assert(!find('RESERVADO-QA-123').includes('RESERVADO-QA-123'));
+assert(!find('Usuarios y permisos').includes('Usuarios y permisos'));
+assert(find('TALLER').includes('taller'));
+search.querySelector('.close').click();assert(!search.open);
+w.document.getElementById('v22PrefsButton').click();const preferences=w.document.getElementById('v22Prefs');assert(preferences.open);
+const [scale,density]=preferences.querySelectorAll('select');scale.value='125';scale.dispatchEvent(new w.Event('change'));density.value='compact';density.dispatchEvent(new w.Event('change'));
+assert.equal(w.document.documentElement.dataset.uiScale,'125');assert.equal(w.document.documentElement.dataset.uiDensity,'compact');assert.equal(JSON.parse(w.localStorage.getItem('sm-ui-v22-preferences')).scale,'125');
+assert(preferences.querySelector('.v22-quota').hidden,'consumo de Firebase solo administrador');
+w.document.getElementById('v22ResetPrefs').click();assert.equal(w.document.documentElement.dataset.uiScale,'100');assert.equal(w.document.documentElement.dataset.uiDensity,'normal');
+preferences.querySelector('.close').click();
+w.AUTH.user={id:'qa-admin',role:'admin',active:true};w.dispatchEvent(new w.Event('sm:auth'));w.document.getElementById('v22PrefsButton').click();assert(!preferences.querySelector('.v22-quota').hidden);preferences.querySelector('.close').click();
+w.document.getElementById('unreadBadge').textContent='3';await new Promise(r=>setTimeout(r,0));assert(w.document.getElementById('v22NoticeSummary').textContent.includes('3 avisos internos sin leer'));
+assert.equal(apiCount,0,'la búsqueda, preferencias y resumen no hacen solicitudes adicionales');
+assert.equal(w.document.getElementById('saveDraft').dataset.uiAction,'save');
+assert.equal(w.document.getElementById('formPdf').dataset.uiAction,'export');
+assert.equal(w.document.getElementById('finish').dataset.uiAction,'approve');
+assert(deny.hidden,'la modernización no cambia permisos');
+console.log('Centinela v22: navegación agrupada, tamaño/densidad, búsqueda local limitada a permisos, avisos, acceso a consumo y botones semánticos: OK');
+}
 for(const name of ['index.html','biblioteca-nom.html']){
  const page=new JSDOM(fs.readFileSync(name,'utf8'));
  const ids=[...page.window.document.querySelectorAll('[id]')].map(e=>e.id);assert.equal(new Set(ids).size,ids.length,'IDs repetidos en '+name);
