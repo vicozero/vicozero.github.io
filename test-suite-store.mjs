@@ -7,7 +7,7 @@ const source=fs.readFileSync('safety-suite-store.js','utf8').replaceAll('https:/
 fs.writeFileSync('.qa/suite-store-under-test.mjs',source);
 const {createSafetySuiteStore,createLocalSafetySuiteStore}=await import('./.qa/suite-store-under-test.mjs');
 const env=await initializeTestEnvironment({projectId:'demo-sierra-madre',firestore:{host:'127.0.0.1',port:8087,rules:fs.readFileSync('firestore.rules','utf8')}});
-const adminId='Kgwk4gK0yxYJQMZZaggIyl2xtnh2',permissions={training_manage:true,training_schedule:true,training_attendance:true,nom_assess:true};
+const adminId='Kgwk4gK0yxYJQMZZaggIyl2xtnh2',permissions={reports:true,edit_reports:true,training_manage:true,training_schedule:true,training_attendance:true,nom_assess:true};
 try{
  await env.clearFirestore();
  await env.withSecurityRulesDisabled(async ctx=>{
