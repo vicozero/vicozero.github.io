@@ -1,5 +1,5 @@
 /* Sierra Madre Seguridad Operativa - Service Worker (PWA) */
-const CACHE_NAME = 'sm-seguridad-v19';
+const CACHE_NAME = 'sm-seguridad-v20';
 const APP_SHELL = [
   '/',
   '/index.html',
@@ -50,7 +50,7 @@ const APP_SHELL = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)).catch(() => null)
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL.map(path => new Request(new URL(path, self.location.origin), {cache:'reload'})))).catch(() => null)
   );
   self.skipWaiting();
 });
@@ -73,7 +73,8 @@ self.addEventListener('fetch', (event) => {
   if(!APP_SHELL.includes(url.pathname)&&!isAsset)return;
   event.respondWith((async()=>{
     try{
-      const response=await fetch(req);
+      // No usar una copia HTTP anterior al despliegue para llenar la caché nueva.
+      const response=await fetch(req,{cache:'reload'});
       if(response.ok){
         const cache=await caches.open(CACHE_NAME);
         await cache.put(req,response.clone());
