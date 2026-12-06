@@ -11,7 +11,10 @@
   const num = v => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
   const norm = v => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().replace(/\s+/g, ' ');
   const isoDate = v => { const d = v instanceof Date ? v : new Date(v); return Number.isNaN(d.getTime()) ? '' : d.toISOString().slice(0, 10); };
-  const today = () => isoDate(new Date());
+  const today = () => new Intl.DateTimeFormat('en-CA',{timeZone:'America/Mexico_City',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+  const dueOf = a => String(a?.due || a?.dueDate || '').slice(0,10);
+  const overdue = (a,ref) => !['Cerrado','Cancelado'].includes(a.status) && !!dueOf(a) && dueOf(a)<ref;
+  const isCritical = f => /^critic[oa]$/.test(norm(f.risk || f.severity || ''));
   const addDays = (value, days) => isoDate(new Date(String(value || today()) + 'T12:00:00Z').getTime() + num(days) * DAY);
   const daysBetween = (from, to) => Math.round((new Date(String(to) + 'T12:00:00Z') - new Date(String(from) + 'T12:00:00Z')) / DAY);
 
@@ -503,7 +506,7 @@
       });
     }
     for (const finding of findings) {
-      if (finding.status === 'Cerrado' || !/critica/i.test(String(finding.risk || finding.severity || ''))) continue;
+      if (['Cerrado','Cancelado'].includes(finding.status) || !isCritical(finding)) continue;
       out.push({
         id: 'AL-' + shortId('finding' + (finding.id || finding.folio)), type: 'hallazgoCritico', priority: 'Critica',
         title: 'Hallazgo crítico abierto · ' + (finding.folio || finding.id || ''),
@@ -514,7 +517,7 @@
     }
     out.push(...contractorAlerts(d.contractors, reference, d.alertWindowDays));
     for (const action of actions) {
-      if (action.status === 'Cerrado') continue;
+      if (['Cerrado','Cancelado'].includes(action.status)) continue;
       const key = action.id || action.folio || action.description;
       if (action.status === 'Por verificar') {
         out.push({
@@ -526,18 +529,18 @@
         });
         continue;
       }
-      if (action.dueDate && String(action.dueDate) < reference) out.push({
+      if (overdue(action,reference)) out.push({
         id: 'AL-' + shortId('action' + key), type: 'accionVencida', priority: num(action.priority) >= 3 ? 'Alta' : 'Media',
         title: 'Acción vencida · ' + (action.folio || key),
-        detail: [action.description, action.responsible, action.dueDate].filter(Boolean).join(' · '),
-        recipient: action.responsible, read: false, createdAt: new Date().toISOString(),
+        detail: [action.description, action.responsible || action.owner, dueOf(action)].filter(Boolean).join(' · '),
+        recipient: action.responsible || action.owner || '', read: false, createdAt: new Date().toISOString(),
         dedupeKey: 'action|' + key + '|vencida', ref: { collection: 'actions', id: action.id || '' }, requiresHumanAction: true
       });
       else out.push({
         id: 'AL-' + shortId('assign' + key), type: 'accionAsignada', priority: 'Media',
         title: 'Acción asignada · ' + (action.folio || key),
         detail: [action.description, action.responsible].filter(Boolean).join(' · '),
-        recipient: action.responsible || '', read: false, createdAt: new Date().toISOString(),
+        recipient: action.responsible || action.owner || '', read: false, createdAt: new Date().toISOString(),
         dedupeKey: 'action|' + key + '|asignada', ref: { collection: 'actions', id: action.id || '' }, requiresHumanAction: true
       });
     }
@@ -567,13 +570,13 @@
 
   /* ---------------- Indicadores y gráficos aditivos ---------------- */
   const KPI_FORMULAS_OPS = {
-    supervisionesProgramadas: 'número de planes del periodo con kpi 1 o programa mensual',
+    supervisionesProgramadas: 'suma de metas del programa mensual; 1 por plan individual sin metas',
     supervisionesEjecutadas: 'formatos con status Finalizado en el periodo',
-    cumplimientoSupervisiones: 'supervisionesEjecutadas / supervisionesProgramadas × 100; 0 si denominador 0',
+    cumplimientoSupervisiones: 'supervisionesEjecutadas / supervisionesProgramadas × 100, máximo 100%; 0 si denominador 0',
     supervisionesAtrasadas: 'planes con fecha menor a la referencia sin formato finalizado vinculado',
     hallazgosAbiertos: 'hallazgos con status distinto de Cerrado',
     hallazgosCriticos: 'hallazgos abiertos con riesgo Crítico',
-    accionesVencidas: 'acciones no cerradas con dueDate menor a la referencia',
+    accionesVencidas: 'acciones abiertas con fecha compromiso (due o dueDate) menor a la referencia',
     accionesVerificadas: 'acciones con verificación documentada',
     controlesCriticosFallidos: 'controles con status No cumple',
     casiAccidentes: 'incidentes de tipo casiAccidente',
@@ -582,24 +585,32 @@
     reincidenciasConfirmadas: 'pares con estado Confirmada',
     eficaciaPendiente: 'acciones cerradas sin verificación de eficacia'
   };
+  // Los pendientes de meses anteriores se conservan hasta su cierre.
+  function filterPeriod(data,period){
+    const d=data||{};if(!/^\d{4}-\d{2}$/.test(String(period)))return d;
+    const month=r=>String(r.period||r.month||r.date||r.createdAt||r.start||r.due||r.dueDate||'').slice(0,7);
+    const open=r=>!['Cerrado','Cancelado'].includes(r.status);
+    const active=r=>month(r)===period||(open(r)&&month(r)&&month(r)<period);
+    return {...d,reports:asList(d.reports).filter(r=>month(r)===period),plans:asList(d.plans||d.program).filter(r=>month(r)===period),actions:asList(d.actions).filter(active),findings:asList(d.findings).filter(active),criticalControls:asList(d.criticalControls).filter(active),incidents:asList(d.incidents).filter(r=>month(r)===period)};
+  }
   function computeOpsKpis(data, refDate) {
     const d = data || {};
     const reference = String(refDate || today());
     const findings = asList(d.findings), actions = asList(d.actions), controls = asList(d.criticalControls), incidents = asList(d.incidents), plans = asList(d.plans || d.program);
     const reports = asList(d.reports);
     const executed = reports.filter(r => r.status === 'Finalizado').length;
-    const scheduled = plans.length;
-    const openFindings = findings.filter(f => f.status !== 'Cerrado');
+    const scheduled = plans.reduce((sum,p)=>sum+(p.targets&&typeof p.targets==='object'?Object.values(p.targets).reduce((a,v)=>a+num(v),0):1),0);
+    const openFindings = findings.filter(f => !['Cerrado','Cancelado'].includes(f.status));
     const closedActions = actions.filter(a => a.status === 'Cerrado');
     const recurrences = asList(d.recurrences || detectRecurrences([...findings, ...incidents.map(i => ({ ...i, description: i.description, equipmentId: i.area }))]));
     return {
       supervisionesProgramadas: scheduled,
       supervisionesEjecutadas: executed,
-      cumplimientoSupervisiones: scheduled ? Number((executed / scheduled * 100).toFixed(1)) : 0,
+      cumplimientoSupervisiones: scheduled ? Math.min(100,Math.round(executed / scheduled * 100)) : 0,
       supervisionesAtrasadas: plans.filter(p => p.date && String(p.date) < reference && !reports.some(r => r.status === 'Finalizado' && r.date === p.date)).length,
       hallazgosAbiertos: openFindings.length,
-      hallazgosCriticos: openFindings.filter(f => /critica/i.test(String(f.risk || f.severity || ''))).length,
-      accionesVencidas: actions.filter(a => a.status !== 'Cerrado' && a.dueDate && String(a.dueDate) < reference).length,
+      hallazgosCriticos: openFindings.filter(isCritical).length,
+      accionesVencidas: actions.filter(a => overdue(a,reference)).length,
       accionesVerificadas: actions.filter(a => a.verifiedBy || a.verification || a.verifiedDate).length,
       controlesCriticosFallidos: controls.filter(c => c.status === 'No cumple').length,
       casiAccidentes: incidents.filter(i => i.eventType === 'casiAccidente' || i.type === 'casiAccidente').length,
@@ -617,6 +628,7 @@
     for (const item of asList(list)) { const key = String(keyFn(item) || 'Sin dato'); out[key] = (out[key] || 0) + 1; }
     return out;
   }
+  function groupPeople(rows){const out=new Map();for(const r of asList(rows)){const label=String(r.supervisor||'Sin dato').trim(),key=norm(label).replace(/\s+/g,'');const prior=out.get(key)||{label,value:0};prior.value++;if(label.length>prior.label.length)prior.label=label;out.set(key,prior)}return Object.fromEntries([...out.values()].map(r=>[r.label,r.value]))}
   function opsChartData(data, refDate) {
     const d = data || {};
     const findings = asList(d.findings), actions = asList(d.actions), controls = asList(d.criticalControls), incidents = asList(d.incidents), plans = asList(d.plans || d.program);
@@ -630,7 +642,7 @@
       tendenciaHallazgos: groupCount(findings, f => String(f.date || f.createdAt || '').slice(0, 7)),
       hallazgosRecurrentes: recurrences.map(r => ({ id: r.id, departmentId: r.departmentId, similarity: r.similarity, status: r.status })),
       controlesCriticos: groupCount(controls, c => c.categoryName || c.categoryId),
-      cumplimientoPorSupervisor: groupCount(asList(d.reports), r => r.supervisor),
+      cumplimientoPorSupervisor: groupPeople(asList(d.reports)),
       resumen: { kpis: kpis.cumplimientoSupervisiones, hallazgos: findings.length, incidentes: incidents.length }
     };
   }
@@ -665,7 +677,7 @@
     createContractor, contractorAlerts,
     detectRecurrences, confirmRecurrence, recurrenceKey, similarity, efficacyState,
     createMaintenanceAdapter, buildAlerts, dedupeAlerts,
-    computeOpsKpis, opsChartData, excelXml, opsSheets
+    filterPeriod, computeOpsKpis, opsChartData, excelXml, opsSheets
   };
   global.SMSafetyOpsCore = API;
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
