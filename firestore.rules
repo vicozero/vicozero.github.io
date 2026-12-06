@@ -72,14 +72,13 @@ service cloud.firestore {
     }
     function canEdit(kind) {
       let profile = get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data;
-      return activeOperator() && profile.get('permissions', {}).get(kind, true) == true;
+      return activeOperator() && profile.get('permissions', {}).get(kind, false) == true;
     }
     function canViewAll() {
       let profile = get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data;
       return activeOperator() && profile.get('permissions', {}).get('view_all', false) == true;
     }
-    // FASES 3-8: permisos nuevos requieren concesión explícita; no heredan el
-    // valor por defecto del helper histórico canEdit().
+    // Todos los permisos de edición requieren concesión expresa; sin clave se deniega.
     function canEditAdvanced(key) {
       let profile = get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data;
       return activeOperator() && profile.get('permissions', {}).get(key, false) == true;
@@ -91,10 +90,10 @@ service cloud.firestore {
       let profile = get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data;
       let legacy = profile.get('allowedUnits', []);
       let ids = profile.get('allowedUnitIds', []);
-      return !profile.get('restrictUnits', false) || (legacy.size() == 0 && ids.size() == 0)
-        || data.get('unit', '') in legacy
-        || data.get('area', '') in legacy
-        || data.get('unidad', '') in legacy
+      return administrator() || !profile.get('restrictUnits', false)
+        || (data.get('unit', '') != '' && data.get('unit', '') in legacy)
+        || (data.get('area', '') != '' && data.get('area', '') in legacy)
+        || (data.get('unidad', '') != '' && data.get('unidad', '') in legacy)
         || (ids.size() > 0 && data.get('departmentId', '') in ids);
     }
     // FASE 2: campos nuevos opcionales. Los campos históricos siguen siendo válidos.
@@ -103,7 +102,7 @@ service cloud.firestore {
         && (!('allowedUnitIds' in data) || data.allowedUnitIds is list);
     }
     function readOperation(kind) {
-      return activeOperator() && get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.get('permissions', {}).get(kind, true) == true;
+      return activeOperator() && get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.get('permissions', {}).get(kind == 'plans' ? 'program' : kind, false) == true;
     }
     function validDateString(value) {
       return value is string && value.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
@@ -420,8 +419,9 @@ service cloud.firestore {
     }
     // FASES 3-8: hallazgos, plantillas, alertas internas y auditoría inmutable.
     match /findings/{findingId} {
-      allow get: if administrator() || (suiteMember() && allowedUnit(resource.data) && (canViewAll() || owns(resource.data)));
-      allow list: if administrator() || (suiteMember() && canViewAll());
+      allow get: if administrator() || (suiteMember() && allowedUnit(resource.data) && (canViewAll() || owns(resource.data)))
+        || (canEditAdvanced('edit_reports') && !exists(/databases/$(database)/documents/findings/$(findingId)));
+      allow list: if opsRead(resource.data);
       allow create: if suiteMember()
         && (administrator() || canEditAdvanced('edit_reports'))
         && allowedUnit(request.resource.data)
@@ -502,36 +502,36 @@ service cloud.firestore {
             && newData.revision == oldData.revision + 1);
     }
     match /criticalControls/{docId} {
-      allow get: if opsRead(resource.data);
-      allow list: if administrator() || (suiteMember() && canViewAll());
+      allow get: if opsRead(resource.data) || (suitePermission('ops_critical') && !exists(/databases/$(database)/documents/criticalControls/$(docId)));
+      allow list: if opsRead(resource.data);
       allow create: if opsWrite(null, request.resource.data);
       allow update: if opsWrite(resource.data, request.resource.data);
       allow delete: if false;
     }
     match /incidents/{docId} {
-      allow get: if opsRead(resource.data);
-      allow list: if administrator() || (suiteMember() && canViewAll());
+      allow get: if opsRead(resource.data) || (suitePermission('ops_critical') && !exists(/databases/$(database)/documents/incidents/$(docId)));
+      allow list: if opsRead(resource.data);
       allow create: if opsWrite(null, request.resource.data);
       allow update: if opsWrite(resource.data, request.resource.data);
       allow delete: if false;
     }
     match /workPermits/{docId} {
-      allow get: if opsRead(resource.data);
-      allow list: if administrator() || (suiteMember() && canViewAll());
+      allow get: if opsRead(resource.data) || (suitePermission('ops_critical') && !exists(/databases/$(database)/documents/workPermits/$(docId)));
+      allow list: if opsRead(resource.data);
       allow create: if opsWrite(null, request.resource.data);
       allow update: if opsWrite(resource.data, request.resource.data);
       allow delete: if false;
     }
     match /contractors/{docId} {
-      allow get: if opsRead(resource.data);
-      allow list: if administrator() || (suiteMember() && canViewAll());
+      allow get: if opsRead(resource.data) || (suitePermission('ops_critical') && !exists(/databases/$(database)/documents/contractors/$(docId)));
+      allow list: if opsRead(resource.data);
       allow create: if opsWrite(null, request.resource.data);
       allow update: if opsWrite(resource.data, request.resource.data);
       allow delete: if false;
     }
     match /maintenanceHandoffs/{docId} {
-      allow get: if opsRead(resource.data);
-      allow list: if administrator() || (suiteMember() && canViewAll());
+      allow get: if opsRead(resource.data) || (suitePermission('ops_critical') && !exists(/databases/$(database)/documents/maintenanceHandoffs/$(docId)));
+      allow list: if opsRead(resource.data);
       allow create: if opsWrite(null, request.resource.data);
       allow update: if opsWrite(resource.data, request.resource.data);
       allow delete: if false;
@@ -539,8 +539,8 @@ service cloud.firestore {
     // Soportes de la operación crítica: confirmación humana de reincidencias
     // y estado de lectura de alertas por cuenta. No amplían el acceso a datos.
     match /recurrenceConfirmations/{docId} {
-      allow get: if opsRead(resource.data);
-      allow list: if administrator() || (suiteMember() && canViewAll());
+      allow get: if opsRead(resource.data) || (suitePermission('ops_critical') && !exists(/databases/$(database)/documents/recurrenceConfirmations/$(docId)));
+      allow list: if opsRead(resource.data);
       allow create: if opsWrite(null, request.resource.data);
       allow update: if opsWrite(resource.data, request.resource.data);
       allow delete: if false;
