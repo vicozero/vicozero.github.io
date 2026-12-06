@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
-import {JSDOM} from './.qa/node_modules/jsdom/lib/api.js';
+import {JSDOM} from 'jsdom';
 import {installNormativeLibrary} from './normative-library.js';
 const dom=new JSDOM('<aside id="sidebar"><nav><button data-view="dashboard">Inicio</button></nav></aside><main><h1 id="pageTitle"></h1><p id="pageSubtitle"></p><span id="crumb"></span><section id="dashboard"></section><section id="reports" hidden></section></main><dialog id="editor"><form><div class="editor-scroll"></div></form></dialog>',{url:'https://qa.invalid'});
 const {window:w}=dom;
