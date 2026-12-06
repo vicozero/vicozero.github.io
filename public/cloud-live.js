@@ -49,14 +49,14 @@ export function startLiveSync(db,me){
     :query(collection(db,'notices'),or(where('toAccountId','==',me.id),where('fromAccountId','==',me.id)))));
   unsubscribers.push(watch('noticeReads',collection(db,'noticeReads',me.id,'items')));
   for(const name of ['reports','actions','plans']){
-    if(!isAdmin&&perms[name]===false)continue;
+    if(!isAdmin&&perms[name==='plans'?'program':name]!==true)continue;
     // Debe reflejar exactamente el filtrado de cloud-portal.list(): las cuentas
     // restringidas por allowedUnitIds también necesitan watchers por departmentId.
     // Si no, onSnapshot cae a collection(db,name), las reglas lo rechazan y el
     // error se silencia, dejando la sincronización en vivo inactiva sin aviso.
     const units=Array.isArray(me.allowedUnits)?me.allowedUnits:[];
     const departments=Array.isArray(me.allowedUnitIds)?me.allowedUnitIds:[];
-    if(!isAdmin&&me.restrictUnits&&(units.length||departments.length)){
+    if(!isAdmin&&me.restrictUnits){
       const scoped=[];
       for(const unit of units)for(const field of ['unit','area','unidad'])scoped.push(where(field,'==',unit));
       for(const departmentId of departments)scoped.push(where('departmentId','==',departmentId));
