@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import {JSDOM, VirtualConsole} from './.qa/node_modules/jsdom/lib/api.js';
+import {JSDOM, VirtualConsole} from 'jsdom';
 
 // Interfaz aditiva de operación crítica: sin /api/ antes de sm:auth, datos reales después.
 const errors = [];
@@ -58,6 +58,8 @@ assert.deepEqual(errors, [], 'la carga sin sesión no debe generar errores');
 // La sesión se establece antes del evento, como en la aplicación real.
 w.AUTH = {user: {id: 'qa-admin', name: 'Administrador QA', role: 'admin', permissions: {}}};
 w.dispatchEvent(new w.Event('sm:auth'));
+w.ACCOUNT_DIRECTORY=[];w.ACCOUNT_USERS=[];w.smStorageKey=k=>k;w.SM_SCOPE_ACCOUNT='';
+w.eval(['formats.js','extended-formats.js','progress-core.js','supervisor.js'].map(f=>fs.readFileSync(f,'utf8')).join('\n'));
 
 const by = id => w.document.getElementById(id);
 const until = async (condition, label) => {
@@ -86,6 +88,16 @@ for (const view of VIEWS) {
   assert.equal(w.document.querySelectorAll('.advanced-view:not([hidden])').length, 1, 'solo una vista visible');
   assert.deepEqual(errors, [], 'sin errores al abrir ' + view);
 }
+
+w.document.querySelector('[data-view="dashboard"]').click();
+assert.equal(by('dashboard').hidden,false);
+assert.equal(w.document.querySelectorAll('.advanced-view:not([hidden])').length,0);
+w.document.querySelector('[data-view="advancedDashboard"]').click();
+assert.equal(by('advancedDashboard').hidden,false);
+w.navigate('opsDashboard');
+assert.equal(by('opsDashboard').hidden,false);
+assert.equal(by('advancedDashboard').hidden,true);
+assert.deepEqual(errors,[]);
 
 // Control crítico incumplido: alerta generada y verificación documentada.
 w.document.querySelector('[data-view="opsControls"]').click();
