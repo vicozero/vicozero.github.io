@@ -194,6 +194,7 @@ function installStore(currentUser, isFirebaseAdmin=false){
       if(!recordId||recordId.includes('/'))return json({error:'Identificador invalido.'},400);
       const list=Array.isArray(data[collectionName])?data[collectionName]:[];
       const existing=list.find(row=>row.id===recordId);
+      if(collectionName==='contractors'&&existing&&(opsRecord.revision||0)!==(existing.revision||0))return json({error:'El contratista cambió. Actualiza antes de guardar.'},409);
       if(!opsScope(opsRecord)||(existing&&me.role!=='admin'&&(!opsScope(existing)||!opsOwn(existing))))return json({error:'No tienes permiso para este registro o departamento.'},403);
       const next={...opsRecord,id:recordId,ownerAccountId:existing&&existing.ownerAccountId||me.id,createdBy:existing&&existing.createdBy||me.id,
         createdAt:existing&&existing.createdAt||new Date().toISOString(),updatedAt:new Date().toISOString(),updatedBy:me.name,revision:(existing&&existing.revision||0)+1};
@@ -403,7 +404,7 @@ async function installDepartmentCatalog(){
 }
 
 async function loadAppScripts(){
-  const required=['assets/pdf-lib.min.js','formats.js','departments.js','extended-formats.js','progress-core.js','supervisor.js','workspace-pdf.js','report-pdf.js','workspace.js','accounts-ui.js','departments-ui.js','safety-ops-core.js','safety-ops-export.js','safety-ops-ui.js'];
+  const required=['assets/pdf-lib.min.js','formats.js','departments.js','extended-formats.js','progress-core.js','supervisor.js','workspace-pdf.js','report-pdf.js','workspace.js','accounts-ui.js','departments-ui.js','safety-ops-core.js','safety-ops-export.js','safety-ops-ui.js','field-core.js','field-qr.js','field-ui.js'];
   const optional=['session-tracker.js'];
   for(const src of [...required,...optional]){
     await new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.async=false;s.onload=ok;s.onerror=()=>optional.includes(src)?ok():no(new Error('No se pudo cargar '+src));document.body.append(s);});

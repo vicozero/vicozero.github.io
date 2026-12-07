@@ -192,6 +192,16 @@ row.querySelector('[data-permit-authorize]').click();
 await until(() => w.SMSafetyOpsUI.state.data.workPermits[0]?.status === 'Autorizado' && memory.workPermits[0].status === 'Autorizado', 'autorización configurada');
 assert(by('opsPermitsBody').textContent.includes('VIGENTE'), 'un permiso autorizado vigente debe mostrar VIGENTE');
 
+// v31: only update an existing dated item, not its authorization or other fields.
+w.eval(fs.readFileSync('field-core.js','utf8'));
+memory.contractors=[{id:'qa-contractor',name:'QA',departmentId:'mina',ownerAccountId:'qa-admin',revision:3,documents:[{id:'doc',name:'Documento QA',validUntil:today}],authorizedPersonnel:[{id:'person',role:'Operador',active:true}]}];
+await w.SMSafetyOpsUI.load();
+await assert.rejects(w.SMSafetyOpsUI.updateContractorValidity('qa-contractor','documents',0,nextWeek,'QA ref',2),/cambió/);
+await assert.rejects(w.SMSafetyOpsUI.updateContractorValidity('qa-contractor','documents',0,nextWeek,'',3),/referencia/);
+await w.SMSafetyOpsUI.updateContractorValidity('qa-contractor','documents',0,nextWeek,'QA ref',3);
+assert.equal(memory.contractors[0].documents[0].validUntil,nextWeek);
+assert.equal(memory.contractors[0].documents[0].validityReview.previousValidUntil,today);
+assert.equal(memory.contractors[0].authorizedPersonnel[0].active,true);
 w.document.querySelector('[data-view="opsDashboard"]').click();
 assert.equal(by('opsDashboardBody').querySelectorAll('.advanced-kpi').length, 14, '14 KPIs en el tablero');
 assert.equal(by('opsDashboardBody').querySelectorAll('[role="list"]').length, 8, '8 gráficos accesibles');

@@ -61,6 +61,7 @@
     view: 'opsDashboard',
     data: emptyData(),
     loaded: false,
+    accountId: '',
     unavailableCollections: [],
     hasData: false,
     messages: {},
@@ -155,6 +156,7 @@
       if (index >= 0) rows[index] = record; else rows.push(record);
     }
     refreshDerived();
+    global.dispatchEvent(new Event('sm:field-source'));
   }
 
   function refreshDerived() {
@@ -169,7 +171,9 @@
 
   async function load() {
     if (!global.AUTH?.user) { state.loaded = false; return state.data; }
-    const payload = await fetchOps();
+    const accountId=actorId(); const payload = await fetchOps();
+    if(!accountId||actorId()!==accountId)return emptyData();
+    state.accountId=accountId;
     state.data = emptyData();
     state.unavailableCollections = list(payload.unavailableCollections);
     COLLECTIONS.forEach(key => { state.data[key] = list(payload[key]); });
@@ -179,6 +183,7 @@
     });
     state.loaded = true;
     refreshDerived();
+    global.dispatchEvent(new Event('sm:field-source'));
     render();
     return state.data;
   }
@@ -815,5 +820,19 @@
   }
   if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', start, { once: true }); else start();
 
-  global.SMSafetyOpsUI = { state, load, render, navigate: openView, openView };
+    // v31: update only an existing contractor item's documented date, with audit.
+  async function updateContractorValidity(id,kind,index,validUntil,reference,revision){
+    const u=global.AUTH?.user;
+    if(!canOperate()||state.accountId!==u?.id)throw Error('Permiso explícito de operación crítica requerido.');
+    if(!['trainings','documents','authorizedPersonnel'].includes(kind)||!Number.isInteger(index)||index<0)throw Error('Elemento no válido.');
+    if(!global.SMFieldCore?.day(validUntil)||!String(reference||'').trim()||String(reference).length>400)throw Error('Indica una fecha válida y la referencia del documento revisado.');
+    const row=state.data.contractors.find(r=>r.id===id),item=row?.[kind]?.[index];
+    if(!row||!item||(u.role!=='admin'&&row.ownerAccountId!==u.id&&row.assignedAccountId!==u.id))throw Error('Registro fuera del alcance de edición.');
+    if((row.revision||0)!==(revision||0))throw Error('El registro cambió. Actualiza antes de modificar.');
+    const entries=row[kind].map((r,i)=>i===index?{...r,validUntil,...(kind!=='authorizedPersonnel'?{status:validUntil<today()?'Vencido':'Vigente'}:{}),validityReview:{previousValidUntil:String(r.validUntil||''),reference:String(reference).trim(),reviewedBy:u.id,reviewedAt:new Date().toISOString()}}:r);
+    const saved=await saveRecord('contractors',{...row,[kind]:entries,revision:row.revision||0});
+    if(global.AUTH?.user?.id===u.id&&state.accountId===u.id){upsert('contractors',saved);render();}
+    return saved;
+  }
+  global.SMSafetyOpsUI = { state, load, render, navigate: openView, openView, updateContractorValidity };
 })(globalThis);
