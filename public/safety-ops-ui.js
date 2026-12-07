@@ -65,6 +65,7 @@
     unavailableCollections: [],
     hasData: false,
     messages: {},
+    controlPanel: 'capture',
     authorizers: [],
     alertReads: {},
     alerts: []
@@ -95,7 +96,9 @@
       section.className = 'advanced-view';
       section.hidden = true;
       section.innerHTML = `<div class="advanced-head"><span class="eyebrow">SIERRA MADRE · OPERACIÓN CRÍTICA</span><h2>${esc(VIEWS[view][0])}</h2><p>${esc(VIEWS[view][1])}</p></div><div id="${view}Body"></div>`;
-      main.append(section);
+      // Keep this workflow before the global footer, rather than below it.
+      if(view==='opsControls'&&main.querySelector(':scope > footer'))main.insertBefore(section,main.querySelector(':scope > footer'));
+      else main.append(section);
     }
     return true;
   }
@@ -191,7 +194,7 @@
   function setStatus(view, id, message) {
     state.messages[view] = String(message || '');
     const el = by(id);
-    if (el) el.textContent = state.messages[view];
+    if (el) {el.textContent = state.messages[view];if(view==='opsControls'&&!by('opsControls')?.hidden)el.scrollIntoView?.({block:'nearest',behavior:'smooth'});}
   }
   function statusOf(view) { return esc(state.messages[view] || ''); }
   function emptyState(scope) {
@@ -211,11 +214,11 @@
     if (!checks.length) return '<p class="muted">La categoría no define puntos de verificación.</p>';
     return checks.map((item,index)=>{
       const label=typeof item==='string'?item:String(item.label||item.name||'Control '+(index+1));
-      return `<fieldset class="v40-control-check"><legend>${index+1}. ${esc(label)}</legend>
+      return `<fieldset class="v40-control-check" data-control-result="pending"><legend><span class="cc-check-number">${String(index+1).padStart(2,"0")}</span> ${esc(label)}</legend>
         <div class="v40-check-grid"><label>Resultado explícito *<select name="check-${index}" required aria-label="Resultado: ${esc(label)}"><option value="">Sin evaluar</option><option>Cumple</option><option>No cumple</option><option>No aplica</option></select></label>
-        <label>Observación / justificación<input name="note-${index}" maxlength="2000" placeholder="Obligatoria para NC y NA"></label>
+        <label class="cc-observation">Observación / justificación<input name="note-${index}" maxlength="2000" placeholder="Obligatoria para NC y NA"></label>
         <label>Referencia de evidencia<input name="evidence-${index}" maxlength="400" placeholder="Folio, archivo o documento"></label>
-        <label>Foto (opcional)<input name="photo-${index}" type="file" accept="image/jpeg,image/png,image/webp,image/heic"></label></div>
+        <label class="cc-photo">Foto (opcional)<input name="photo-${index}" type="file" accept="image/jpeg,image/png,image/webp,image/heic"></label></div>
         <div class="v40-check-grid v40-nc" data-nc="${index}" hidden><label>Acción correctiva<input name="action-${index}" maxlength="2000"></label><label>Responsable<input name="owner-${index}" maxlength="200"></label><label>Fecha compromiso<input name="due-${index}" type="date"></label></div></fieldset>`;
     }).join('');
   }
@@ -228,49 +231,82 @@
     return data;
   }
   function controlPreview(form){
-    const checks=[...form.querySelectorAll('select[name^="check-"]')].map((el,i)=>{const panel=form.querySelector('[data-nc="'+i+'"]');if(panel)panel.hidden=el.value!=='No cumple';return {result:el.value}});
-    const result=C.controlAssessment(checks),summary=by('opsControlAssessment');if(summary)summary.textContent='Respondidos '+(result.total-result.pending)+' de '+result.total+' · '+(result.pending?'Evaluación incompleta':result.percent===null?'Sin requisitos aplicables':'Cumplimiento '+result.percent+'%')+' · '+result.failed+' incumplimiento(s)';
+    const checks=[...form.querySelectorAll('select[name^="check-"]')].map((el,i)=>{
+      const panel=form.querySelector('[data-nc="'+i+'"]'),nc=el.value==='No cumple',na=el.value==='No aplica';
+      if(panel){panel.hidden=!nc;panel.querySelectorAll('input').forEach(input=>input.required=nc);}
+      if(form.elements['note-'+i])form.elements['note-'+i].required=nc||na;
+      const card=el.closest('.v40-control-check');if(card)card.dataset.controlResult=nc?'fail':na?'na':el.value==='Cumple'?'pass':'pending';
+      return {result:el.value};
+    });
+    const result=C.controlAssessment(checks),summary=by('opsControlAssessment'),progress=by('opsControlProgress');
+    if(summary)summary.textContent='Respondidos '+(result.total-result.pending)+' de '+result.total+' · '+(result.pending?'Evaluación incompleta':result.percent===null?'Sin requisitos aplicables':'Cumplimiento '+result.percent+'%')+' · '+result.failed+' incumplimiento(s)';
+    if(progress){progress.max=result.total||1;progress.value=result.total-result.pending;}
     if(form.elements.result)form.elements.result.value=result.result;
   }
 
-  function controlsMarkup() {
-    const categories = list(C.CONTROL_CATEGORIES);
-    return `<div class="advanced-grid">
-      <form id="opsControlsForm" class="advanced-panel report-card">
-        <h3>Nuevo control crítico</h3>
-        <div class="advanced-form-grid">
-          <label>Categoría *<select name="categoryId" id="opsControlCategory" required>${categories.map(cat => `<option value="${esc(cat.id)}">${esc(cat.name)}</option>`).join('')}</select></label>
-          <label>Departamento *<input name="departmentId" required list="opsControlDepartments"></label>
-          <label>Área<input name="area"></label>
-          <label>Equipo<input name="equipmentId"></label>
-          <label>Supervisor *<input name="supervisor" required value="${esc(actor())}"></label>
-          <label>Fecha *<input name="date" type="date" required value="${esc(today())}"></label>
-          <label>Resultado calculado<input name="result" value="Sin evaluar" readonly></label>
-          <label>Turno<select name="shift"><option value="">Sin registrar</option><option>Día</option><option>Noche</option></select></label>
-          <label>Tipo de ubicación<select name="locationKind"><option value="">Sin clasificar</option><option>Superficie</option><option>Subterránea</option></select></label>
-          <label>Zona<input name="mineZone" maxlength="100"></label><label>Nivel<input name="mineLevel" maxlength="100"></label><label>Veta<input name="mineVein" maxlength="100"></label><label>Labor / instalación<input name="mineLabor" maxlength="150"></label><label>Ubicación específica<input name="locationDetail" maxlength="240"></label>
-          <label>Evidencia (nombre o referencia)<input name="evidence" placeholder="Ej. Fotografía / acta"></label>
-          <label>Desviación<textarea name="deviation" rows="2"></textarea></label>
-          <label>Responsable<input name="responsible"></label>
-          <label>Acción correctiva<textarea name="correctiveAction" rows="2"></textarea></label>
+  function controlsMarkup(writable) {
+    const categories = list(C.CONTROL_CATEGORIES),rows=list(state.data.criticalControls),unknown=state.unavailableCollections.includes('criticalControls');
+    const total=unknown?'—':rows.length,failed=unknown?'—':rows.filter(r=>r.status==='No cumple').length,closed=unknown?'—':rows.filter(r=>r.status==='Cerrado').length;
+    const panel=writable&&state.controlPanel!=='history'?'capture':'history';
+    return `<div class="cc-workbench">
+      <div class="cc-overview" aria-label="Resumen del alcance autorizado">
+        <article class="cc-kpi"><span>Controles registrados</span><strong>${total}</strong><small>Consulta autorizada</small></article>
+        <article class="cc-kpi cc-kpi-danger"><span>Incumplimientos abiertos</span><strong>${failed}</strong><small>Requieren verificación</small></article>
+        <article class="cc-kpi cc-kpi-success"><span>Controles cerrados</span><strong>${closed}</strong><small>Con cierre registrado</small></article>
+      </div>
+      ${writable?`<div class="cc-tabs" role="tablist" aria-label="Controles críticos">
+        <button type="button" id="ccCaptureTab" role="tab" aria-controls="ccCapturePanel" aria-selected="${panel==='capture'}" data-cc-panel="capture">＋ Nueva evaluación</button>
+        <button type="button" id="ccHistoryTab" role="tab" aria-controls="ccHistoryPanel" aria-selected="${panel==='history'}" data-cc-panel="history">Historial de controles <span class="cc-counter">${total}</span></button>
+      </div>`:''}
+      <p id="opsControlState" class="cc-status" role="status">${statusOf('opsControls')}</p>
+      ${writable?`<section id="ccCapturePanel" role="tabpanel" aria-labelledby="ccCaptureTab" ${panel==='capture'?'':'hidden'}>
+      <form id="opsControlsForm" class="cc-form">
+        <div class="cc-section">
+          <div class="cc-section-title"><span class="cc-step">01</span><div><h3>Datos de la evaluación</h3><p>Selecciona la categoría y documenta dónde y cuándo se verifica.</p></div></div>
+          <div class="cc-form-grid">
+            <label class="cc-category">Categoría *<select name="categoryId" id="opsControlCategory" required>${categories.map(cat => `<option value="${esc(cat.id)}">${esc(cat.name)}</option>`).join('')}</select></label>
+            <label>Departamento *<input name="departmentId" required list="opsControlDepartments" placeholder="Seleccionar o escribir"></label>
+            <label>Área<input name="area" placeholder="Área de trabajo"></label>
+            <label>Equipo<input name="equipmentId" placeholder="Identificador del equipo"></label>
+            <label>Supervisor *<input name="supervisor" required value="${esc(actor())}"></label>
+            <label>Fecha *<input name="date" type="date" required value="${esc(today())}"></label>
+            <label>Turno<select name="shift"><option value="">Sin registrar</option><option>Día</option><option>Noche</option></select></label>
+            <label>Resultado calculado<input name="result" value="Sin evaluar" readonly></label>
+          </div>
+          <datalist id="opsControlDepartments">${list(global.SM_DEPARTMENTS).map(dep => `<option value="${esc(dep.id)}">${esc(dep.name || '')}</option>`).join('')}</datalist>
+          <details class="cc-expand"><summary>Ubicación minera y datos adicionales <span>Opcional</span></summary><div class="cc-form-grid">
+            <label>Tipo de ubicación<select name="locationKind"><option value="">Sin clasificar</option><option>Superficie</option><option>Subterránea</option></select></label>
+            <label>Zona<input name="mineZone" maxlength="100"></label><label>Nivel<input name="mineLevel" maxlength="100"></label><label>Veta<input name="mineVein" maxlength="100"></label><label>Labor / instalación<input name="mineLabor" maxlength="150"></label><label>Ubicación específica<input name="locationDetail" maxlength="240"></label>
+          </div></details>
         </div>
-        <datalist id="opsControlDepartments">${list(global.SM_DEPARTMENTS).map(dep => `<option value="${esc(dep.id)}">${esc(dep.name || '')}</option>`).join('')}</datalist>
-        <h4>Lista de verificación</h4><p id="opsControlAssessment" role="status" class="v33-warning">Sin evaluar · responde cada requisito.</p><p class="muted">Esta evaluación no sustituye procedimientos ni autoriza trabajos. Justifica los No aplica; documenta y atiende los incumplimientos. Fotografía comprimida por requisito (360 KB totales).</p>
-        <div id="opsControlChecklist">${checklistMarkup(categories[0])}</div>
-        <div class="advanced-actions"><button type="submit" class="primary" id="opsControlSave">Registrar control</button></div>
-        <p id="opsControlState" class="muted" role="status">${statusOf('opsControls')}</p>
-      </form>
-      <div class="advanced-panel report-card"><h3>Controles registrados</h3><div id="opsControlsList">${controlsListMarkup()}</div></div>
+        <div class="cc-section cc-checklist-section">
+          <div class="cc-section-title"><span class="cc-step">02</span><div><h3>Lista de verificación</h3><p>Responde cada requisito explícitamente. NC y NA requieren justificación.</p></div></div>
+          <div class="cc-assessment"><p id="opsControlAssessment" role="status">Sin evaluar · responde cada requisito.</p><progress id="opsControlProgress" max="1" value="0" aria-label="Avance de respuestas"></progress></div>
+          <p class="cc-note">La evaluación no sustituye procedimientos ni autoriza trabajos. Las fotografías son opcionales y se comprimen (360 KB totales por evaluación).</p>
+          <div id="opsControlChecklist">${checklistMarkup(categories[0])}</div>
+        </div>
+        <details class="cc-section cc-expand cc-general"><summary><span class="cc-step">03</span> Observaciones y evidencia general <span>Opcional</span></summary>
+          <div class="cc-form-grid"><label class="cc-full">Evidencia (nombre o referencia)<input name="evidence" placeholder="Ej. Fotografía / acta"></label>
+            <label class="cc-wide">Desviación<textarea name="deviation" rows="2"></textarea></label>
+            <label>Responsable<input name="responsible"></label>
+            <label class="cc-full">Acción correctiva<textarea name="correctiveAction" rows="2"></textarea></label></div>
+        </details>
+        <div class="cc-actionbar"><div><strong>Registrar evaluación</strong><small>Comprueba los requisitos antes de guardar.</small></div><button type="submit" class="primary" id="opsControlSave">✓ Registrar control</button></div>
+      </form></section>`:''}
+      <section id="ccHistoryPanel" class="cc-section cc-history" ${writable?'role="tabpanel" aria-labelledby="ccHistoryTab"':''} ${panel==='history'?'':'hidden'}>
+        <div class="cc-section-title"><span class="cc-step">H</span><div><h3>Controles registrados</h3><p>Consulta evidencias, compromisos y verificaciones documentadas.</p></div></div>
+        <div id="opsControlsList">${controlsListMarkup()}</div>
+      </section>
     </div>`;
   }
 
   function controlsListMarkup() {
     const rows = list(state.data.criticalControls);
-    if (!rows.length) return '<p class="muted">sin datos · No hay controles registrados.</p>';
+    if (!rows.length) return '<div class="cc-empty"><span aria-hidden="true">▤</span><strong>'+ (state.unavailableCollections.includes('criticalControls')?'No se pudo consultar el historial.':'No hay controles registrados.') +'</strong><p>'+ (state.unavailableCollections.includes('criticalControls')?'Actualiza la consulta antes de interpretar el resultado.':'Las evaluaciones guardadas aparecerán aquí.') +'</p></div>';
     return rows.map(control => {
       const failed = control.status === 'No cumple';
       const alert = failed ? C.escalateControl(control) : null;
-      return `<article class="report-card ops-record ${failed ? 'risk-critical' : ''}">
+      return `<article class="cc-record ops-record ${failed ? 'risk-critical' : ''}">
         <h4>${esc(control.folio || control.id)} · ${esc(control.categoryName || '')}</h4>
         <p>${esc(control.departmentId || '')} · ${esc(control.area || '')} · ${esc(control.date || '')} · Supervisor: ${esc(control.supervisor || '')}</p>
         <p><strong>Estado:</strong> <span class="light-${esc(lightFor(control.status))}">${esc(control.status || '')}</span> · <strong>Resultado:</strong> ${esc(control.result || '')} · Incumplimientos: ${esc(control.failedCount || 0)}</p>
@@ -285,6 +321,13 @@
   function bindControls(body) {
     const form = by('opsControlsForm');
     if (!form) return;
+    const switchPanel = panel=>{
+      if(!['capture','history'].includes(panel)||!canOperate())return;
+      state.controlPanel=panel;
+      by('ccCapturePanel').hidden=panel!=='capture';by('ccHistoryPanel').hidden=panel!=='history';
+      body.querySelectorAll('[data-cc-panel]').forEach(button=>button.setAttribute('aria-selected',String(button.dataset.ccPanel===panel)));
+    };
+    body.querySelectorAll('[data-cc-panel]').forEach(button=>button.addEventListener('click',()=>switchPanel(button.dataset.ccPanel)));
     const categorySelect = by('opsControlCategory');
     categorySelect?.addEventListener('change', () => {
       const box=by('opsControlChecklist');if(box)box.innerHTML=checklistMarkup(C.categoryById(formValue(form,'categoryId')));controlPreview(form);
@@ -312,7 +355,7 @@
         const outcome=C.createControl(data,state.data.criticalControls);if(!outcome.ok)throw Error(outcome.errors.join('; '));
         const saved=await saveRecord('criticalControls',outcome.record);
         if(actorId()!==acct)return;upsert('criticalControls',saved);
-        setStatus('opsControls','opsControlState',saved.status==='No cumple'?`Control ${saved.folio} registrado. Alerta generada: requiere verificación documentada.`:`Control ${saved.folio} registrado.`);render();
+        state.controlPanel='history';setStatus('opsControls','opsControlState',saved.status==='No cumple'?`Control ${saved.folio} registrado. Alerta generada: requiere verificación documentada.`:`Control ${saved.folio} registrado.`);render();
       }catch(error){setStatus('opsControls','opsControlState',error.message)}finally{busy=false;submit.disabled=false}
     });
     body.querySelectorAll('[data-control-commit]').forEach(button=>button.addEventListener('click',()=>{
@@ -809,7 +852,7 @@
     const writable = canOperate();
     const note = state.unavailableCollections.length ? '<p class="report-card ops-empty" role="alert">Consulta incompleta: algunas colecciones no están disponibles. No interprete estos datos como ausencia de registros.</p>' : (state.hasData ? '' : emptyState('No hay registros disponibles.'));
     switch (target) {
-      case 'opsControls': body.innerHTML = note + controlsMarkup(); if (writable) bindControls(body); break;
+      case 'opsControls': body.innerHTML = (state.unavailableCollections.includes('criticalControls')?'<p class="cc-status cc-status-warning" role="alert">Consulta de controles incompleta. No se interpreta como ausencia de registros.</p>':'') + controlsMarkup(writable); if (writable) bindControls(body); break;
       case 'opsIncidents': body.innerHTML = note + incidentsMarkup(); if (writable) bindIncidents(body); break;
       case 'opsPermits': body.innerHTML = note + permitsMarkup(); if (writable) bindPermits(body); break;
       case 'opsContractors': body.innerHTML = note + contractorsMarkup(); if (writable) bindContractors(body); break;
@@ -830,7 +873,7 @@
   function start() {
     if (!ensureShell()) return;
     doc.addEventListener('click', event => {
-      const button = event.target?.closest?.('[data-view^="ops"]');
+      const button = event.target?.closest?.('button[data-view^="ops"]');
       if (button && String(button.dataset.view || '').startsWith('ops')) openView(button.dataset.view);
     });
     if (global.AUTH?.user) { load(); return; }
