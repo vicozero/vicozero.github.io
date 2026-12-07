@@ -88,8 +88,8 @@ console.log('Centinela v23: menú compacto, selección exacta del registro, favo
 // v24: cálculos, seguridad, estados incompletos, plazos y navegación sin consultas.
 assert(w.SM_UI.v24);
 const executive=w.document.getElementById('v24Dashboard'),summary=w.SM_UI.summarizeExecutive;
-const fixture={accountId:'qa-admin',today:'2026-11-15',period:'2026-11',reportsState:'ready',actionsState:'ready',programState:'ready',
- reportRows:[{status:'Finalizado'},{status:'Borrador'},{status:'Finalizado'}],
+const fixture={accountId:'qa-admin',today:'2026-11-15',period:'2026-11',mode:'monthly',first:'2026-11-01',last:'2026-11-30',scopeLabel:'Vista QA',reportsState:'ready',actionsState:'ready',programState:'ready',
+ reportRows:[{date:'2026-11-16',status:'Finalizado',group:'Liderazgo'},{date:'2026-11-17',status:'Borrador'},{date:'2026-11-18',status:'Finalizado',group:'Inspecciones'}],
  programGroups:[{label:'Inspecciones',goal:5,executed:8,credit:5},{label:'Liderazgo',goal:5,executed:1,credit:1}],
  actionRows:[
  {folio:'A-1',due:'2026-11-14',status:'Pendiente',priority:'Alta',description:'<img src=x onerror=alert(1)>',owner:'QA'},
@@ -114,14 +114,37 @@ w.dispatchEvent(new w.Event('sm:auth'));await new Promise(r=>setTimeout(r,0));
 assert(executive.textContent.includes('60%'));assert(executive.textContent.includes('A-1'));assert(!executive.querySelector('img'));
 assert(executive.querySelector('.v24-signal[data-tone="red"]'));
 assert(executive.querySelector('[data-exec-module="actions"]'));
+// v25: vista previa, rangos semanales, detalle, comparación y exportación local.
+assert(w.SM_UI.v25);const build=w.SM_UI.buildExecutiveReport;
+const previous={...fixture,period:'2026-10',first:'2026-10-01',last:'2026-10-31',reportRows:[]};
+const monthly=build(fixture,{state:'ready',alerts:[]},previous,true);
+assert.equal(monthly.daily.length,30);assert.equal(monthly.daily.reduce((n,d)=>n+d.done,0),2);assert.equal(monthly.comparison.delta,2);
+assert.equal(monthly.commitmentCount,5);assert.equal(monthly.commitments.length,5);assert.equal(monthly.commitments[0].folio,'A-1');
+assert.equal(build(fixture,null,null,false).commitments.length,0);
+assert.equal(build({...fixture,first:'2000-01-01'},null),null);
+assert.equal(w.SM_UI.mondayOf('2026-12-06'),'2026-11-30');
+const week={...fixture,mode:'weekly',first:'2026-11-16',last:'2026-11-22',programState:'weekly'};
+const weekly=build(week,{state:'ready',alerts:[]});
+assert.equal(weekly.daily.length,7);assert.equal(weekly.model.percent,null);assert.equal(weekly.activities.reduce((n,a)=>n+a.executed,0),2);assert(weekly.activities.every(a=>a.goal===null));
+const reportDialog=w.document.getElementById('v25Report'),reportKind=w.document.getElementById('v25ReportKind'),reportWeek=w.document.getElementById('v25ReportWeek'),preview=w.document.getElementById('v25ReportPreview');
+w.SMExecutiveWorkspace=(options={})=>options.weekStart?week:options.period==='2026-10'?previous:fixture;
+w.document.getElementById('period').value='2026-11';w.document.getElementById('v25ReportOpen').click();assert(reportDialog.open);assert(preview.textContent.includes('2026-11-01 a 2026-11-30'));
+reportKind.value='weekly';reportWeek.value='2026-11-18';reportKind.dispatchEvent(new w.Event('change',{bubbles:true}));assert(preview.textContent.includes('2026-11-16 a 2026-11-22'));assert(preview.textContent.includes('Sin meta semanal'));
+let exported=null,downloaded='';w.generateExecutiveWorkbook=p=>{exported=p;return new Uint8Array([1,2,3])};w.URL.createObjectURL=()=> 'blob:qa';w.URL.revokeObjectURL=()=>{};w.HTMLAnchorElement.prototype.click=function(){downloaded=this.download};
+w.document.getElementById('v25IncludeDetails').checked=false;
+w.document.getElementById('v25ExportExcel').click();await new Promise(r=>setTimeout(r,0));
+assert.equal(exported.mode,'weekly');assert.equal(exported.commitments.length,0);assert(downloaded.endsWith('Semanal_2026-11-16_a_2026-11-22.xlsx'));
+reportDialog.querySelector('.close').click();assert(!reportDialog.open);
 w.AUTH.user={id:'qa-reader',role:'operator',active:true,permissions:{dashboard:true,reports:false,actions:false,program:false}};
 w.SMExecutiveWorkspace=()=>({...fixture,accountId:'qa-reader'});deny.hidden=true;
 w.dispatchEvent(new w.Event('sm:auth'));await new Promise(r=>setTimeout(r,0));
 assert(!executive.textContent.includes('A-1'));assert(!executive.textContent.includes('60%'));assert(!executive.querySelector('[data-exec-module="actions"]'));assert(executive.textContent.includes('Sin permiso de consulta'));
+w.document.getElementById('v25ReportOpen').click();assert(reportDialog.open);assert(!preview.textContent.includes('A-1'));assert(!preview.textContent.includes('60%'));
 w.AUTH.user={id:'qa-other',role:'operator',active:true,permissions:{dashboard:true,reports:true,actions:true,program:true}};
 w.dispatchEvent(new w.Event('sm:auth'));await new Promise(r=>setTimeout(r,0));assert(!executive.textContent.includes('A-1'),'aislamiento de fuentes por sesión');
 app.hidden=true;await new Promise(r=>setTimeout(r,0));assert(executive.hidden);assert.equal(executive.textContent,'');
 app.hidden=false;
+console.log('Centinela v25: vista previa, semana transmensual, detalle optativo, comparación, exportación XLSX y permisos: OK');
 console.log('Centinela v24: metas acreditables, plazos de 7 días, estados excluyentes, semáforo parcial, XSS, permisos, sesión y cero solicitudes: OK');
 assert.equal(apiCount,0,'la búsqueda, preferencias y resumen no hacen solicitudes adicionales');
 assert.equal(w.document.getElementById('saveDraft').dataset.uiAction,'save');

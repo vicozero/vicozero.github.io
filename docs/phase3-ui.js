@@ -96,7 +96,7 @@
   });
 })();
 
-/* CENTINELA v24 · tablero ejecutivo y productividad. Sin consultas nuevas. */
+/* CENTINELA v25 · tablero y reportes ejecutivos. Sin consultas nuevas. */
 (function(){
   'use strict';
   const ready=fn=>document.readyState==='loading'?document.addEventListener('DOMContentLoaded',fn,{once:true}):fn();
@@ -448,7 +448,7 @@
     }
     ui.summarizeExecutive=summarizeExecutive;
     const moduleButton=(key,label)=>navButtons().some(b=>b.dataset.view===key)?'<button type="button" class="v24-link" data-exec-module="'+key+'">'+safeText(label)+' →</button>':'';
-    const stateText=state=>({denied:'Sin permiso de consulta',error:'Datos no disponibles',loading:'Cargando datos…',partial:'Consulta incompleta',filtered:'No aplica al filtro seleccionado'})[state]||'Datos disponibles';
+    const stateText=state=>({denied:'Sin permiso de consulta',error:'Datos no disponibles',loading:'Cargando datos…',partial:'Consulta incompleta',filtered:'No aplica al filtro seleccionado',weekly:'Sin meta semanal asignada'})[state]||'Datos disponibles';
     const showValue=(state,n)=>state==='ready'?String(n):'—';
     const visibleOps=source=>{
       const user=window.AUTH?.user,st=window.SMSafetyOpsUI?.state;
@@ -463,17 +463,119 @@
     function metric(label,value,note,tone='neutral',key='',link=''){
       return '<article class="v24-metric" data-tone="'+tone+'"><span>'+safeText(label)+'</span><strong>'+safeText(value)+'</strong><small>'+safeText(note)+'</small>'+(key?moduleButton(key,link):'')+'</article>';
     }
+    // v25 · reportes semanales y mensuales sobre las mismas fuentes autorizadas.
+    ui.v25=true;
+    function mondayOf(day){const date=validDay(day);return date?plusDays(date,-((new Date(date+'T00:00:00Z').getUTCDay()+6)%7)):''}
+    function previousSelection(source){
+      if(source.mode==='weekly')return {weekStart:plusDays(source.first,-7)};
+      return {period:plusDays(source.first,-1).slice(0,7)};
+    }
+    function buildExecutiveReport(source,ops,previous=null,includeDetails=true){
+      if(!source||!validDay(source.first)||!validDay(source.last)||source.first>source.last||Date.parse(source.last)-Date.parse(source.first)>30*86400000)return null;
+      const model=summarizeExecutive(source,ops);
+      const daily=[],activityMap=new Map();
+      if(model.reportState==='ready'){
+        for(let day=source.first;day<=source.last;day=plusDays(day,1)){
+          const rows=(source.reportRows||[]).filter(r=>validDay(r.date)===day);
+          daily.push({date:day,total:rows.length,done:rows.filter(r=>r.status==='Finalizado').length,draft:rows.filter(r=>r.status==='Borrador').length});
+        }
+        for(const r of source.reportRows||[]){if(r.status==='Finalizado'){const group=r.group||'Otros formatos';activityMap.set(group,(activityMap.get(group)||0)+1)}}
+      }
+      const weekly=source.mode==='weekly';
+      const activities=weekly?Array.from(activityMap,([label,executed])=>({label,executed,goal:null,credit:null})).sort((a,b)=>b.executed-a.executed||a.label.localeCompare(b.label,'es')):model.groups.filter(g=>g.goal||g.executed);
+      // Listado completo de pendientes, no limitado a los seis que muestra el tablero.
+      const open=model.actionState==='ready'?(source.actionRows||[]).filter(a=>!['cerrado','cancelado'].includes(normalize(a.status))):[];
+      const commitments=open.map(a=>{
+        const due=validDay(a.due),p=priority(a.priority),late=!!due&&due<model.today,soon=!!due&&!late&&due<=model.horizon,critical=['critica','critico','4'].includes(p),high=['alta','alto','3'].includes(p);
+        return {folio:String(a.folio||'Sin folio'),description:String(a.description||'Sin descripción'),owner:String(a.owner||'Sin responsable'),due:due||'Sin fecha válida',status:String(a.status||'Sin estado'),priority:String(a.priority||'Sin prioridad'),progress:Number.isFinite(Number(a.progress))&&a.progress!==''&&a.progress!=null?Math.max(0,Math.min(100,Number(a.progress))):null,attention:late?'Vencida':critical?'Prioridad crítica':due===model.today?'Vence hoy':soon?'Próxima':high?'Prioridad alta':normalize(a.status)==='por verificar'?'Por verificar':!due?'Sin fecha válida':'Pendiente',rank:late||critical?0:soon||high||normalize(a.status)==='por verificar'?1:2};
+      }).sort((a,b)=>a.rank-b.rank||a.due.localeCompare(b.due)||a.folio.localeCompare(b.folio,'es'));
+      const prev=previous&&previous.reportsState==='ready'&&model.reportState==='ready'?summarizeExecutive(previous,null):null;
+      const comparison=prev?{first:previous.first,last:previous.last,done:prev.reportCounts.done,delta:model.reportCounts.done-prev.reportCounts.done,priorPercent:prev.percent,currentPercent:model.percent}:null;
+      return {version:25,mode:weekly?'weekly':'monthly',first:source.first,last:source.last,period:source.period,scopeLabel:source.scopeLabel||'Alcance autorizado',model,daily,activities,commitmentCount:commitments.length,commitments:includeDetails?commitments:[],includeDetails,comparison};
+    }
+    ui.buildExecutiveReport=buildExecutiveReport;ui.mondayOf=mondayOf;
+    function authorizedExecutive(options={}){
+      const user=window.AUTH?.user;
+      if(root.hidden||!user||user.active===false||(user.role!=='admin'&&user.permissions?.dashboard!==true))return null;
+      let source=null;try{source=window.SMExecutiveWorkspace?.(options)}catch{}
+      const can=key=>user.role==='admin'||user.permissions?.[key]===true;
+      return source?.accountId===user.id?{...source,reportsState:can('reports')?source.reportsState:'denied',actionsState:can('actions')?source.actionsState:'denied',programState:can('program')&&can('reports')?source.programState:'denied'}:null;
+    }
+    const reportDialog=makeDialog('v25Report','Reportes ejecutivos','PRESENTACIÓN Y SEGUIMIENTO');
+    const reportForm=document.createElement('div');reportForm.className='v25-report-form';
+    reportForm.innerHTML='<p class="v22-desc">Genera un reporte carta con gráficas, resumen de riesgos y compromisos. Utiliza el filtro de cuenta y supervisor actual. No se alteran registros ni se hacen consultas a Firebase.</p>'
+      +'<div class="v25-report-options"><label>Tipo de reporte<select id="v25ReportKind"><option value="monthly">Mensual</option><option value="weekly">Semanal · lunes a domingo</option></select></label>'
+      +'<label id="v25MonthField">Mes del reporte<input type="month" id="v25ReportMonth" min="2000-01" max="2099-12"></label><label id="v25WeekField" hidden>Día dentro de la semana<input type="date" id="v25ReportWeek" min="2000-01-01" max="2099-12-31"></label></div>'
+      +'<div class="v25-week-quick" id="v25WeekQuick" hidden><button type="button" class="secondary" id="v25ThisWeek">Semana actual</button><button type="button" class="secondary" id="v25LastWeek">Semana anterior</button></div>'
+      +'<label class="v25-check"><input type="checkbox" id="v25IncludeDetails" checked> Incluir detalle de compromisos abiertos (todas las páginas necesarias)</label>'
+      +'<label class="v25-check"><input type="checkbox" id="v25Compare" checked> Comparar formatos finalizados del periodo anterior</label>'
+      +'<div id="v25ReportPreview" class="v25-report-preview" aria-label="Vista previa del reporte"></div><p id="v25ReportStatus" class="v22-desc" role="status"></p>'
+      +'<div class="v25-report-footer"><button type="button" class="primary" id="v25ExportPdf">Descargar PDF carta</button><button type="button" class="secondary" id="v25ExportExcel">Descargar Excel (.xlsx)</button></div>';
+    reportDialog.append(reportForm);
+    const reportKind=by('v25ReportKind'),reportMonth=by('v25ReportMonth'),reportWeek=by('v25ReportWeek'),reportPreview=by('v25ReportPreview'),reportStatus=by('v25ReportStatus'),exportPdf=by('v25ExportPdf'),exportExcel=by('v25ExportExcel');
+    let reportBusy=false;
+    const reportToday=()=>window.SMProgress?.date?.()||new Intl.DateTimeFormat('en-CA',{timeZone:'America/Mexico_City',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+    function reportSelection(){return reportKind.value==='weekly'?{weekStart:mondayOf(reportWeek.value)}:{period:reportMonth.value}}
+    function currentReport(){
+      const selection=reportSelection();
+      if(!selection.weekStart&&!selection.period)return null;
+      const source=authorizedExecutive(selection);
+      if(!source)return null;
+      const prev=by('v25Compare').checked?authorizedExecutive(previousSelection(source)):null;
+      return buildExecutiveReport(source,visibleOps(source),prev,by('v25IncludeDetails').checked);
+    }
+    const availableReport=p=>p&&[p.model.reportState,p.model.actionState,p.model.programState,p.model.opsState].some(s=>s==='ready'||s==='partial');
+    function setReportButtons(payload){exportPdf.disabled=reportBusy||!availableReport(payload);exportExcel.disabled=reportBusy||!availableReport(payload)}
+    function drawReportPreview(){
+      if(!reportDialog.open)return;
+      const weekly=reportKind.value==='weekly';by('v25MonthField').hidden=weekly;by('v25WeekField').hidden=!weekly;by('v25WeekQuick').hidden=!weekly;
+      const p=currentReport();setReportButtons(p);
+      if(!p){reportPreview.textContent='Selecciona un periodo válido. Si las fuentes aún no cargan, reabre el reporte.';return}
+      const m=p.model;
+      const alerts=m.opsState==='ready'||m.opsState==='partial'?m.criticalAlerts+m.highAlerts+(m.opsState==='partial'?'*':''):stateText(m.opsState);
+      const meta=weekly?'Sin meta semanal asignada':m.programState==='ready'?(m.percent==null?'Sin meta asignada':m.percent+'% acreditado'):stateText(m.programState);
+      const item=(label,value)=>'<div><small>'+safeText(label)+'</small><strong>'+safeText(value)+'</strong></div>';
+      reportPreview.innerHTML='<strong>'+safeText(p.first+' a '+p.last)+'</strong><p>'+safeText(p.scopeLabel)+'</p><div class="v25-preview-grid">'
+        +item('Formatos finalizados',m.reportState==='ready'?m.reportCounts.done:stateText(m.reportState))
+        +item('Programa',meta)+item('Compromisos abiertos',m.actionState==='ready'?p.commitmentCount:stateText(m.actionState))+item('Alertas prioritarias',alerts)+'</div>'
+        +'<p>'+safeText(m.signalTitle)+(m.incomplete?' · Información parcial':'')+'</p>'
+        +(p.comparison?'<p>Periodo anterior: '+p.comparison.done+' finalizados · variación '+(p.comparison.delta>0?'+':'')+p.comparison.delta+'.</p>':'')
+        +'<small>Los estados son actuales al corte de consulta; el reporte no reconstruye estados históricos. Las alertas corresponden al alcance autorizado actual, no a la fecha seleccionada.</small>';
+    }
+    function openReportDialog(){
+      if(!showDialog(reportDialog))return;
+      reportKind.value='monthly';reportMonth.value=by('period').value||reportToday().slice(0,7);reportWeek.value=reportToday();by('v25IncludeDetails').checked=true;by('v25Compare').checked=true;reportStatus.textContent='';drawReportPreview();
+    }
+    reportForm.addEventListener('change',drawReportPreview);
+    by('v25ThisWeek').addEventListener('click',()=>{reportWeek.value=reportToday();drawReportPreview()});
+    by('v25LastWeek').addEventListener('click',()=>{reportWeek.value=plusDays(mondayOf(reportToday()),-7);drawReportPreview()});
+    const exportContext=()=>{const u=window.AUTH?.user;return JSON.stringify([u?.id,u?.active,u?.role,u?.permissions,window.SM_SCOPE_ACCOUNT||'',by('supervisorFilter').value,reportSelection(),by('v25IncludeDetails').checked,by('v25Compare').checked])};
+    async function exportExecutive(format){
+      if(reportBusy||!reportDialog.open)return;
+      const payload=currentReport();if(!availableReport(payload)){reportStatus.textContent='No hay fuentes consultables para exportar.';return}
+      const context=exportContext();reportBusy=true;setReportButtons(payload);reportStatus.textContent='Generando '+(format==='pdf'?'PDF':'Excel')+'…';
+      try{
+        const bytes=format==='pdf'?await window.generateExecutivePDF(payload):await window.generateExecutiveWorkbook(payload);
+        if(root.hidden||!reportDialog.open||exportContext()!==context||!authorizedExecutive(reportSelection()))throw Error('El alcance o la sesión cambió. Abre el reporte nuevamente.');
+        const mime=format==='pdf'?'application/pdf':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+        const filename='Centinela_Reporte_Ejecutivo_'+(payload.mode==='weekly'?'Semanal_'+payload.first+'_a_'+payload.last:'Mensual_'+payload.period)+'.'+format;
+        const url=URL.createObjectURL(new Blob([bytes],{type:mime}));const anchor=document.createElement('a');anchor.href=url;anchor.download=filename;document.body.append(anchor);anchor.click();anchor.remove();setTimeout(()=>URL.revokeObjectURL(url),15000);
+        reportStatus.textContent='Reporte generado. Revisa la descarga de '+filename+'.';
+      }catch(error){reportStatus.textContent='No se pudo generar: '+String(error.message||error)}
+      finally{reportBusy=false;drawReportPreview()}
+    }
+    exportPdf.addEventListener('click',()=>exportExecutive('pdf'));exportExcel.addEventListener('click',()=>exportExecutive('xlsx'));
+    reportDialog.addEventListener('close',()=>{reportPreview.replaceChildren();reportStatus.textContent=''});
     let executiveSignature='';
     function updateExecutive(){
       const user=window.AUTH?.user;
       if(root.hidden||!user||user.active===false||(user.role!=='admin'&&user.permissions?.dashboard!==true)){
+        if(reportDialog.open)hideDialog(reportDialog);if(reportPreview.childNodes.length)reportPreview.replaceChildren();
         if(executive.childNodes.length)executive.replaceChildren();executiveSignature='';dashboard.dataset.v24Reports='false';if(!executive.hidden)executive.hidden=true;return;
       }
       if(dashboard.hidden)return;
       if(executive.hidden)executive.hidden=false;
-      let source=null;try{source=window.SMExecutiveWorkspace?.()}catch{}
-      const can=key=>user.role==='admin'||user.permissions?.[key]===true;
-      const verified=source?.accountId===user.id?{...source,reportsState:can('reports')?source.reportsState:'denied',actionsState:can('actions')?source.actionsState:'denied',programState:can('program')&&can('reports')?source.programState:'denied'}:null;
+      const verified=authorizedExecutive();
       const scope=verified?visibleOps(verified):{state:'loading',alerts:[]};
       const m=summarizeExecutive(verified,scope);
       const signature=JSON.stringify([user.id,m,navButtons().map(b=>b.dataset.view)]);
@@ -487,7 +589,7 @@
       const groupRows=readyP?m.groups.filter(g=>g.goal||g.executed).map(g=>'<div class="v24-goal"><div><span>'+safeText(g.label)+'</span><strong>'+g.executed+' / '+(g.goal||'—')+'</strong></div><div class="v24-bar-track" role="img" aria-label="'+safeText(g.label+': '+g.credit+' acreditadas de '+g.goal)+'"><i data-tone="'+(g.goal&&g.credit>=g.goal?'green':'gold')+'" style="width:'+(g.goal?Math.round(g.credit/g.goal*100):0)+'%"></i></div><small>'+(g.goal?g.credit+' acreditadas · '+Math.max(0,g.goal-g.credit)+' pendientes':'Sin meta asignada')+'</small></div>').join(''):'';
       const deadlineRows=readyA?(m.deadlines.length?'<div class="v24-deadline-list">'+m.deadlines.map(d=>'<article class="v24-deadline" data-tone="'+(d.bucket==='overdue'?'red':'amber')+'"><div><strong>'+safeText(d.folio||'Sin folio')+'</strong><span>'+safeText(d.description||'Acción de seguridad')+'</span><small>'+safeText(d.owner||'Sin responsable')+'</small></div><div><span class="v24-due">'+safeText(d.due)+'</span><small>'+(d.bucket==='overdue'?'Vencida':d.due===m.today?'Vence hoy':'Próxima')+'</small></div></article>').join('')+'</div>':'<p class="v24-empty">No se encontraron compromisos vencidos ni por vencer en los próximos 7 días.</p>'):'<p class="v24-empty">'+stateText(m.actionState)+'</p>';
       const alertNote=m.opsState==='ready'||m.opsState==='partial'?m.criticalAlerts+' críticas · '+m.highAlerts+' altas'+(m.opsState==='partial'?' · Consulta parcial':''):stateText(m.opsState);
-      executive.innerHTML='<div class="v24-masthead"><div><span class="eyebrow">SEGURIDAD INDUSTRIAL · CENTINELA</span><h2 id="v24ExecutiveTitle">Tablero ejecutivo</h2><p>'+safeText(dateLabel)+' · '+(m.filteredScope?'Alcance filtrado':'Alcance autorizado')+'</p></div><span class="v24-local">Datos existentes · sin consultas adicionales</span></div>'
+      executive.innerHTML='<div class="v24-masthead"><div><span class="eyebrow">SEGURIDAD INDUSTRIAL · CENTINELA</span><h2 id="v24ExecutiveTitle">Tablero ejecutivo</h2><p>'+safeText(dateLabel)+' · '+(m.filteredScope?'Alcance filtrado':'Alcance autorizado')+'</p></div><div class="v25-mast-actions"><span class="v24-local">Datos existentes · sin consultas adicionales</span><button type="button" class="primary v25-report-open" id="v25ReportOpen">Reportes ejecutivos ↧</button></div></div>'
         +'<div class="v24-signal" data-tone="'+m.signal+'"><span class="v24-signal-dot" aria-hidden="true"></span><div><span class="v24-eyebrow">SEMÁFORO DE SEGUIMIENTO</span><strong>'+safeText(m.signalTitle)+'</strong><p>'+safeText(m.signalDetail+signalHint)+' No sustituye una evaluación de seguridad en campo.</p></div></div>'
         +'<div class="v24-metrics">'
         +metric('Cumplimiento preventivo',readyP?(m.percent===null?'Sin meta':m.percent+'%'):'—',readyP?(m.goal?m.credit+' de '+m.goal+' actividades acreditadas':'Sin programa asignado'):stateText(m.programState),m.percent!==null&&m.percent>=100?'green':'gold','program','Ver programa')
@@ -500,14 +602,14 @@
         +'<p class="v24-source-note">Corte de plazos: '+safeText(m.today)+' (México). La operación crítica corresponde al conjunto autorizado actualmente, no al mes mostrado. Una alerta leída puede seguir abierta. Los indicadores no suman alertas y acciones como si fueran eventos distintos.</p>';
       dashboard.dataset.v24Reports=String(readyR&&navButtons().some(b=>b.dataset.view==='reports'));
     }
-    executive.addEventListener('click',event=>{const link=event.target.closest('[data-exec-module]');if(!link)return;const target=navButtons().find(b=>b.dataset.view===link.dataset.execModule);if(target)openModule(target)});
+    executive.addEventListener('click',event=>{if(event.target.closest('#v25ReportOpen')){openReportDialog();return}const link=event.target.closest('[data-exec-module]');if(!link)return;const target=navButtons().find(b=>b.dataset.view===link.dataset.execModule);if(target)openModule(target)});
     window.addEventListener('sm:executive',updateExecutive);
     updateGroups();updateNotices();decorateActions();updateExecutive();
     let scheduled=false;
-    const refresh=()=>{if(scheduled)return;scheduled=true;queueMicrotask(()=>{scheduled=false;updateGroups();updateNotices();decorateActions();updateExecutive();if(root.hidden){if(quickDialog.open)hideDialog(quickDialog);if(quickBody.childNodes.length)quickBody.replaceChildren();setMore(false);if(searchDialog.open)hideDialog(searchDialog);if(prefsDialog.open)hideDialog(prefsDialog);query.value='';if(results.childNodes.length)results.replaceChildren();if(!quota.hidden)quota.hidden=true}})};
+    const refresh=()=>{if(scheduled)return;scheduled=true;queueMicrotask(()=>{scheduled=false;updateGroups();updateNotices();decorateActions();updateExecutive();if(root.hidden){if(reportDialog.open)hideDialog(reportDialog);if(reportPreview.childNodes.length)reportPreview.replaceChildren();if(quickDialog.open)hideDialog(quickDialog);if(quickBody.childNodes.length)quickBody.replaceChildren();setMore(false);if(searchDialog.open)hideDialog(searchDialog);if(prefsDialog.open)hideDialog(prefsDialog);query.value='';if(results.childNodes.length)results.replaceChildren();if(!quota.hidden)quota.hidden=true}})};
     const observer=new MutationObserver(mutations=>{if(mutations.some(m=>!m.target.closest?.('.session-timer')))refresh()});
     observer.observe(root,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden','class']});
-    window.addEventListener('sm:auth',()=>{executiveSignature='';executive.replaceChildren();dashboard.dataset.v24Reports='false';lastActive=null;if(quickDialog.open)hideDialog(quickDialog);if(quickBody.childNodes.length)quickBody.replaceChildren();setMore(false);if(searchDialog.open)hideDialog(searchDialog);if(prefsDialog.open)hideDialog(prefsDialog);if(!quota.hidden)quota.hidden=true;query.value='';if(results.childNodes.length)results.replaceChildren();refresh()});
+    window.addEventListener('sm:auth',()=>{if(reportDialog.open)hideDialog(reportDialog);reportPreview.replaceChildren();reportStatus.textContent='';executiveSignature='';executive.replaceChildren();dashboard.dataset.v24Reports='false';lastActive=null;if(quickDialog.open)hideDialog(quickDialog);if(quickBody.childNodes.length)quickBody.replaceChildren();setMore(false);if(searchDialog.open)hideDialog(searchDialog);if(prefsDialog.open)hideDialog(prefsDialog);if(!quota.hidden)quota.hidden=true;query.value='';if(results.childNodes.length)results.replaceChildren();refresh()});
     window.addEventListener('sm:live',refresh);
   });
 })();

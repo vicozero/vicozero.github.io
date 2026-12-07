@@ -35,24 +35,37 @@ function drawActions(){const all=scope(),list=actionRows();metrics('actionMetric
  function drawTeam(){const list=plans.filter(p=>p.period===by('period').value&&(!globalThis.SM_SCOPE_ACCOUNT||(p.assignedAccountId||p.ownerAccountId||'owner')===SM_SCOPE_ACCOUNT));by('teamTable').innerHTML=`<table class="work-table"><thead><tr><th>RESPONSABLE</th><th>UNIDAD</th><th>DEPARTAMENTO</th><th>NIVEL</th><th>PERIODO</th><th>META TOTAL</th><th></th></tr></thead><tbody>${list.map(p=>`<tr><td class="row-main"><strong>${escape(p.person)}</strong></td><td>${escape(p.unit)}</td><td>${escape(p.department)}</td><td>KPI ${p.kpi}</td><td>${p.period}</td><td>${Object.values(p.targets).reduce((s,n)=>s+Number(n),0)}</td><td><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="row-edit" data-person="${p.id}">Editar programa ↗</button>${!globalThis.SM_CLOUD&&canEditPlans()?`<button class="row-edit" data-delete-plan="${p.id}">Eliminar</button>`:''} </div></td></tr>`).join('')||'<tr class="no-data"><td colspan="7">No hay responsables programados en este mes. Usa “Asignar programa” para agregarlos.</td></tr>'}</tbody></table>`}
  function renderWork(){if(!loaded)return;options('actionUnit',actions.map(a=>a.unit),'Todas las unidades');options('progressUnit',[...plans.map(p=>p.unit),...actions.map(a=>a.unit)],'Todas las unidades');departmentOptions();by('teamNames').innerHTML=[...new Set(plans.map(p=>p.person))].map(n=>`<option value="${escape(n)}">`).join('');by('unitNames').innerHTML=[...new Set([...plans.map(p=>p.unit),...actions.map(a=>a.unit)])].map(n=>`<option value="${escape(n)}">`).join('');drawActions();drawMatrix();drawTeam();const allRows=P.matrix({plans:plans.filter(r=>!globalThis.SM_SCOPE_ACCOUNT||(r.assignedAccountId||r.ownerAccountId||'owner')===SM_SCOPE_ACCOUNT),reports:reports.filter(r=>!globalThis.SM_SCOPE_ACCOUNT||(r.ownerAccountId||'owner')===SM_SCOPE_ACCOUNT),actions:scope(),types:S.types,period:by('period').value,query:by('supervisorFilter').value});by('programTable').innerHTML='<div class="form-help" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span>Las metas de esta vista proceden de Responsables y metas. Puedes editar o eliminar programas desde esta tabla o desde Responsables y metas.</span>'+(canEditPlans()?'<button class="secondary" data-view="team">Ir a Responsables y metas</button>':'')+'</div>'+by('progressTable').innerHTML;by('kpis').innerHTML=P.groups.map(([g,n])=>{const cells=allRows.map(r=>r.cells.find(c=>c.id===g)),goal=cells.reduce((s,c)=>s+c.p,0),executed=cells.reduce((s,c)=>s+c.e,0),credit=cells.reduce((s,c)=>s+Math.min(c.e,c.p),0),percent=goal?Math.round(credit/goal*100):null;return `<article class="kpi"><div class="kpi-top"><span class="kpi-icon">${S.types.find(t=>t.group===g)?.icon||'▥'}</span><small>PROGRAMA MENSUAL</small></div><h3>${n}</h3><div class="ratio">${String(executed).padStart(2,'0')} <span>/ ${goal||'—'} programados</span></div><div class="bar"><i style="width:${percent??0}%"></i></div><div class="kpi-foot"><span>${percent===null?'Sin programa asignado':percent+'% de cumplimiento'}</span><span>${goal?Math.max(0,goal-credit)+' pendientes':'Asigna metas al equipo'}</span></div></article>`}).join('')}
 
- // v24: proyección de solo lectura del alcance ya consultado. No hace peticiones.
+ // v25: proyección de solo lectura del alcance ya consultado. No hace peticiones.
  const executiveAccount=globalThis.AUTH?.user?.id;let executiveRefreshError=false;
- globalThis.SMExecutiveWorkspace=()=>{
+ function validExecutiveDay(value){const day=String(value||'').slice(0,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(day))return '';const t=Date.parse(day+'T00:00:00Z');return Number.isFinite(t)&&new Date(t).toISOString().slice(0,10)===day?day:''}
+ function executiveAddDays(day,n){return new Date(Date.parse(day+'T00:00:00Z')+n*86400000).toISOString().slice(0,10)}
+ function executiveActionInWeek(a,first,last){
+  const start=validExecutiveDay(a.start||a.date||a.due||a.dueDate),due=validExecutiveDay(a.due||a.dueDate);
+  return !!start&&start<=last&&(due>=first||!['Cerrado','Cancelado'].includes(a.status));
+ }
+ globalThis.SMExecutiveWorkspace=(options={})=>{
   const me=globalThis.AUTH?.user;if(!me||!executiveAccount||me.id!==executiveAccount||me.active===false)return null;
   const can=key=>me.role==='admin'||me.permissions?.[key]===true,activeScope=globalThis.SM_SCOPE_ACCOUNT||'';
-  const period=by('period').value,query=by('supervisorFilter').value,today=P.date();
+  const weekStart=options.weekStart?validExecutiveDay(options.weekStart):'';
+  if(options.weekStart&&(!weekStart||new Date(weekStart+'T00:00:00Z').getUTCDay()!==1))return null;
+  const period=weekStart?weekStart.slice(0,7):String(options.period||by('period').value||''),query=by('supervisorFilter').value,today=P.date();
+  if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(period))return null;
+  const first=weekStart||period+'-01',last=weekStart?executiveAddDays(weekStart,6):new Date(Date.UTC(Number(period.slice(0,4)),Number(period.slice(5,7)),0)).toISOString().slice(0,10);
   const reportsState=!can('reports')?'denied':typeof executiveReportsState==='string'?executiveReportsState:'loading';
   const workState=!loaded?'loading':loadError||executiveRefreshError?'error':'ready';
   const actionsState=can('actions')?workState:'denied';
-  const programState=!can('program')||!can('reports')?'denied':reportsState!=='ready'?reportsState:workState;
+  const programState=!can('program')||!can('reports')?'denied':weekStart?'weekly':reportsState!=='ready'?reportsState:workState;
   const unique=rows=>{const byId=new Map(),other=[];for(const row of rows){if(row.id)byId.set(row.id,row);else other.push(row)}return [...byId.values(),...other]};
   const scopedReports=reportsState==='ready'?unique(reports.filter(r=>!activeScope||(r.ownerAccountId||'owner')===activeScope)):[];
-  const reportRows=scopedReports.filter(r=>r.date?.startsWith(period)&&(!query||P.norm(r.supervisor).includes(P.norm(query))));
-  const actionRowsSafe=actionsState==='ready'?unique(scope()):[];
+  const reportRows=scopedReports.filter(r=>{const day=validExecutiveDay(r.date);return day>=first&&day<=last&&(!query||P.norm(r.supervisor).includes(P.norm(query)))});
+  const actionRowsSafe=actionsState==='ready'?unique(actions.filter(a=>(!activeScope||(a.assignedAccountId||a.ownerAccountId||'owner')===activeScope)&&(!query||P.norm(a.owner).includes(P.norm(query)))&&(weekStart?executiveActionInWeek(a,first,last):P.inPeriod(a,period)))):[];
   const programRows=programState==='ready'?P.matrix({plans:unique(plans.filter(r=>!activeScope||(r.assignedAccountId||r.ownerAccountId||'owner')===activeScope)),reports:scopedReports,actions:actionRowsSafe,types:S.types,period,query,today}):[];
-  return {accountId:me.id,period,today,filteredScope:!!query||!!(activeScope&&(me.role==='admin'||me.permissions?.view_all)),reportsState,actionsState,programState,
-   reportRows:reportRows.map(r=>({date:r.date,status:r.status})),
-   actionRows:actionRowsSafe.map(a=>({id:a.id,folio:a.folio,owner:a.owner,description:a.description,due:a.due||a.dueDate,status:a.status,priority:a.priority})),
+  const filteredScope=!!query||!!(activeScope&&(me.role==='admin'||me.permissions?.view_all));
+  const accountLabel=activeScope&&(me.role==='admin'||me.permissions?.view_all)?by('userScope')?.selectedOptions?.[0]?.textContent||'Cuenta seleccionada':'';
+  const scopeLabel=[accountLabel,query?'Supervisor: '+query:''].filter(Boolean).join(' · ')||(me.role==='admin'||me.permissions?.view_all?'Vista general autorizada':'Mis registros autorizados');
+  return {accountId:me.id,period,today,first,last,mode:weekStart?'weekly':'monthly',filteredScope,scopeLabel,reportsState,actionsState,programState,
+   reportRows:reportRows.map(r=>({date:validExecutiveDay(r.date),status:r.status,group:P.groups.find(g=>g[0]===S.types.find(t=>t.id===r.type)?.group)?.[1]||'Otros formatos'})),
+   actionRows:actionRowsSafe.map(a=>({id:a.id,folio:a.folio,owner:a.owner,description:a.description,due:a.due||a.dueDate,start:a.start||a.date||'',status:a.status,priority:a.priority,progress:a.progress,verifiedDate:a.verifiedDate||''})),
    programGroups:P.groups.map(([id,label])=>{const cells=programRows.map(row=>row.cells.find(c=>c.id===id)).filter(Boolean);return {id,label,goal:cells.reduce((n,c)=>n+c.p,0),executed:cells.reduce((n,c)=>n+c.e,0),credit:cells.reduce((n,c)=>n+Math.min(c.p,c.e),0)}})};
  };
  globalThis.renderWorkspace=renderWork;
