@@ -5,7 +5,7 @@
   if(!A){console.warn('Núcleo avanzado no disponible.');return;}
   const by=id=>document.getElementById(id);
   const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const state={findings:[],templates:[],alerts:[],audit:[],reports:null,actions:null,plans:[],view:'advancedDashboard',filters:{},expanded:new Set(),kanban:false};
+  const state={findings:[],templates:[],alerts:[],audit:[],reports:null,actions:null,plans:[],view:'advancedDashboard',filters:{},expanded:new Set(),kanban:false,supervisionPanel:'capture',supervisionMessage:''};
   const can=(key)=>{const p=globalThis.AUTH?.user?.permissions||{};return globalThis.AUTH?.user?.role==='admin'||p[key]===true;};
   const toast=message=>{const el=by('toast');if(!el)return;el.textContent=message;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),4200)};
   const api=async(path,options)=>{const res=await fetch('/api/'+path,options);const data=await res.json().catch(()=>({}));if(!res.ok)throw Error(data.error||'No se pudo completar la operación.');return data};
@@ -59,7 +59,8 @@
       if(by(view))continue;
       const section=document.createElement('section');section.id=view;section.className='advanced-view';section.hidden=true;
       section.innerHTML=`<div class="advanced-head"><span class="eyebrow">SIERRA MADRE · SEGURIDAD INDUSTRIAL</span><h2>${VIEWS[view][0]}</h2><p>${VIEWS[view][1]}</p></div><div id="${view}Body"></div>`;
-      main.append(section);
+      const footer=main.querySelector(':scope > footer');
+      if(footer)main.insertBefore(section,footer);else main.append(section);
     }
     installNavigate();
     return true;
@@ -130,7 +131,7 @@
       <label>Evidencias fotográficas (máximo 6, se guardan en el registro)<input id="advancedPhotos" type="file" accept="image/*" multiple></label>
       <div id="advancedPhotoPreview" class="advanced-photos"></div>
       <div class="advanced-actions"><button type="button" class="secondary" id="advancedSaveDraft">Guardar borrador</button><button type="submit" class="primary">Finalizar supervisión</button><button type="button" class="secondary" id="advancedSupervisionPdf">Generar PDF</button></div>
-      <p id="advancedSupervisionState" class="muted"></p>
+      <p id="advancedSupervisionState" class="muted" role="status">${esc(state.supervisionMessage)}</p>
     </form>
     <div class="advanced-panel"><h3>Borradores y supervisiones</h3><div id="advancedInspectionList"></div><h4>Historial de modificaciones</h4><div id="advancedInspectionHistory"></div></div></div>`;
     bindFilters();
@@ -145,7 +146,7 @@
       const f=new FormData(form),checks=template()?.checks||['Cumplimiento de controles','Condiciones del área','EPP','Documentación'];
       return {id:globalThis.crypto?.randomUUID?.()||'ins-'+Date.now(),folio:A.folio('SUP',state.findings.concat(data().reports),'folio'),unit:f.get('unit'),departmentId:f.get('department'),department:f.get('department'),area:f.get('area'),date:f.get('date'),time:f.get('time'),shift:f.get('shift'),supervisor:f.get('supervisor'),responsible:f.get('responsible'),type:f.get('inspectionType'),observations:f.get('observations'),status,photos:photos.map(p=>({...p})),checks:checks.map((c,i)=>({question:typeof c==='string'?c:c.label||c.text||'Control '+(i+1),answer:f.get('check-'+i),reason:f.get('reason-'+i)||''})),updated:new Date().toISOString(),revision:0,ownerAccountId:globalThis.AUTH?.user?.id||''};
     };
-    const save=async(record)=>{try{const saved=await api('reports/'+record.id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(record)});by('advancedSupervisionState').textContent=(record.status==='Borrador'?'Borrador guardado.':'Supervisión finalizada.')+' '+saved.folio;await load();toast(record.status==='Borrador'?'Avance Guardado':'Finalizado');return saved}catch(error){toast(error.message);return null}};
+    const save=async(record)=>{try{const saved=await api('reports/'+record.id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(record)});state.supervisionMessage=(record.status==='Borrador'?'Borrador guardado.':'Supervisión finalizada.')+' '+saved.folio;state.supervisionPanel='history';by('advancedSupervisionState').textContent=state.supervisionMessage;await load();toast(record.status==='Borrador'?'Avance Guardado':'Finalizado');return saved}catch(error){toast(error.message);return null}};
     by('advancedSaveDraft').onclick=()=>save(collect('Borrador'));
     form.onsubmit=async event=>{event.preventDefault();const record=collect('Finalizado');const saved=await save(record);if(!saved)return;for(const check of record.checks.filter(c=>c.answer==='No cumple')){await createFinding(saved,check)}};
     by('advancedSupervisionPdf').onclick=async()=>{const record=collect(form.elements.status?.value||'Finalizado');if(!PDF)return toast('PDF no disponible.');try{const bytes=await PDF.generateSupervisionPDF(record);download(new Blob([bytes],{type:'application/pdf'}),'Sierra-Madre-'+record.folio+'.pdf')}catch(error){toast(error.message)}};
@@ -153,6 +154,27 @@
     by('advancedInspectionList').innerHTML=reports.length?`<div class="advanced-table-wrap"><table><thead><tr><th>Folio</th><th>Fecha</th><th>Área</th><th>Supervisor</th><th>Estado</th><th></th></tr></thead><tbody>${reports.map(r=>`<tr><td>${esc(r.folio)}</td><td>${esc(r.date)}</td><td>${esc(r.area||r.place||'')}</td><td>${esc(r.supervisor||'')}</td><td>${esc(r.status||'')}</td><td><button class="link-button" data-adv-pdf="${esc(r.id)}">PDF</button> <button class="link-button" data-adv-history="${esc(r.id)}">Historial</button></td></tr>`).join('')}</tbody></table></div>`:'<p class="muted">Aún no hay supervisiones avanzadas en este periodo.</p>';
     by('advancedInspectionList').querySelectorAll('[data-adv-pdf]').forEach(button=>button.onclick=async()=>{const record=data().reports.find(r=>r.id===button.dataset.advPdf);const bytes=await PDF.generateSupervisionPDF(record);download(new Blob([bytes],{type:'application/pdf'}),'Sierra-Madre-'+record.folio+'.pdf')});
     by('advancedInspectionList').querySelectorAll('[data-adv-history]').forEach(button=>button.onclick=()=>{const id=button.dataset.advHistory;by('advancedInspectionHistory').innerHTML=historyHtml(id)});
+    layoutSupervision(body,form);
+  }
+  function layoutSupervision(body,form){
+    const history=by('advancedInspectionList').closest('.advanced-panel'),grid=history.parentElement;
+    grid.classList.add('v42-workbench');
+    form.classList.add('v42-capture');history.classList.add('v42-history');history.id='advancedSupervisionHistoryPanel';
+    const status=by('advancedSupervisionState');status.classList.add('v42-status');grid.before(status);
+    const tabs=document.createElement('div');tabs.className='v42-tabs';tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','Captura e historial');
+    const panels=[form,history],keys=['capture','history'];
+    const buttons=['Nueva supervisión','Supervisiones e historial'].map((label,i)=>{
+      const button=document.createElement('button');button.type='button';button.id='advancedSupervision'+(i===0?'CaptureTab':'HistoryTab');
+      button.setAttribute('role','tab');button.setAttribute('aria-controls',panels[i].id);button.textContent=label;
+      panels[i].setAttribute('role','tabpanel');panels[i].setAttribute('aria-labelledby',button.id);tabs.append(button);return button;
+    });
+    const select=key=>{state.supervisionPanel=key;buttons.forEach((button,i)=>{const selected=keys[i]===key;button.setAttribute('aria-selected',String(selected));button.tabIndex=selected?0:-1;panels[i].hidden=!selected;})};
+    buttons.forEach((button,i)=>{
+      button.onclick=()=>select(keys[i]);
+      button.onkeydown=event=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();const next=event.key==='Home'?0:event.key==='End'?1:1-i;select(keys[next]);buttons[next].focus();};
+    });
+    grid.before(tabs);select(state.supervisionPanel);
+
   }
   function historyHtml(id){const rows=state.audit.filter(e=>e.reference?.id===id||e.targetId===id);return rows.length?`<ul>${rows.map(e=>`<li>${esc(e.event)} · ${esc(e.actorName||e.actorUid)} · ${esc(e.createdAt)}</li>`).join('')}</ul>`:'<p class="muted">Sin eventos registrados.</p>'}
 
@@ -273,7 +295,7 @@
     if(!ensureShell())return;
     const refresh=()=>{load();setTimeout(load,600)};
     window.addEventListener('sm:live',event=>{if(['findings','inspectionTemplates','advanceAlerts','auditTrail','reports','actions','plans'].includes(event.detail?.collection))load()});
-    document.addEventListener('click',event=>{const b=event.target.closest('[data-view]');if(b&&b.dataset.view.startsWith('advanced'))openView(b.dataset.view)});
+    document.addEventListener('click',event=>{const b=event.target.closest('button[data-view^="advanced"]');if(b&&b.dataset.view.startsWith('advanced'))openView(b.dataset.view)});
     installNavigate();
     if(globalThis.AUTH?.user){refresh();return;}
     // La portada pública no debe consultar /api/ sin sesión: GitHub Pages devuelve 404.

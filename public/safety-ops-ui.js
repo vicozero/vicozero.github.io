@@ -66,6 +66,7 @@
     hasData: false,
     messages: {},
     controlPanel: 'capture',
+    workbenchPanels: {},
     authorizers: [],
     alertReads: {},
     alerts: []
@@ -97,7 +98,7 @@
       section.hidden = true;
       section.innerHTML = `<div class="advanced-head"><span class="eyebrow">SIERRA MADRE · OPERACIÓN CRÍTICA</span><h2>${esc(VIEWS[view][0])}</h2><p>${esc(VIEWS[view][1])}</p></div><div id="${view}Body"></div>`;
       // Keep this workflow before the global footer, rather than below it.
-      if(view==='opsControls'&&main.querySelector(':scope > footer'))main.insertBefore(section,main.querySelector(':scope > footer'));
+      if(main.querySelector(':scope > footer'))main.insertBefore(section,main.querySelector(':scope > footer'));
       else main.append(section);
     }
     return true;
@@ -194,7 +195,7 @@
   function setStatus(view, id, message) {
     state.messages[view] = String(message || '');
     const el = by(id);
-    if (el) {el.textContent = state.messages[view];if(view==='opsControls'&&!by('opsControls')?.hidden)el.scrollIntoView?.({block:'nearest',behavior:'smooth'});}
+    if (el) {el.textContent = state.messages[view];if(['opsControls','opsIncidents','opsPermits','opsContractors'].includes(view)&&!by(view)?.hidden)el.scrollIntoView?.({block:'nearest',behavior:'smooth'});}
   }
   function statusOf(view) { return esc(state.messages[view] || ''); }
   function emptyState(scope) {
@@ -480,6 +481,7 @@
         upsert('incidents', saved);
         const sensitiveNote = outcome.sensitiveRef ? ` Referencia sensible restringida ${outcome.sensitiveRef.id}.` : '';
         setStatus('opsIncidents', 'opsIncidentState', `Incidente ${saved.folio} registrado sin datos médicos/personales en el registro principal.${sensitiveNote}`);
+        state.workbenchPanels.opsIncidents = 'history';
         render();
       } catch (error) { setStatus('opsIncidents', 'opsIncidentState', error.message); }
     });
@@ -545,7 +547,7 @@
     return `<div class="advanced-panel report-card">
       <h3>Personal competente designado</h3>
       <label>Ids de cuenta autorizados (separados por coma)<input id="opsAuthorizers" value="${esc(state.authorizers.join(', '))}" placeholder="Vacío = nadie puede autorizar"></label>
-      <p class="muted">Lista configurable en <code>state.authorizers</code>. Vacío: ninguna autorización es válida.</p>
+      <p class="muted">Identificadores de las cuentas competentes designadas en esta sesión. Si la lista está vacía, no se puede autorizar.</p>
     </div>
     <div class="advanced-grid">
       <form id="opsPermitForm" class="advanced-panel report-card">
@@ -624,6 +626,7 @@
         const saved = await saveRecord('workPermits', outcome.record);
         upsert('workPermits', saved);
         setStatus('opsPermits', 'opsPermitState', `Permiso ${saved.folio} registrado como borrador. constancia de revisión — no firma electrónica.`);
+        state.workbenchPanels.opsPermits = 'history';
         render();
       } catch (error) { setStatus('opsPermits', 'opsPermitState', error.message); }
     });
@@ -734,6 +737,7 @@
         const saved = await saveRecord('contractors', outcome.record);
         upsert('contractors', saved);
         setStatus('opsContractors', 'opsContractorState', `Contratista ${saved.name} registrado.`);
+        state.workbenchPanels.opsContractors = 'history';
         render();
       } catch (error) { setStatus('opsContractors', 'opsContractorState', error.message); }
     });
@@ -839,6 +843,80 @@
     body.querySelectorAll('[data-rec-dismiss]').forEach(button => button.addEventListener('click', () => apply(button.dataset.recDismiss, false)));
   }
 
+  // Local tabs keep the existing form DOM and listeners alive while consulting history.
+  function layoutOpsWorkbench(body, view, writable) {
+    const layouts = {
+      opsIncidents: ['opsIncidentsForm','opsIncidentsList','opsIncidentState','Registrar incidente','Incidentes registrados'],
+      opsPermits: ['opsPermitForm','opsPermitsList','opsPermitState','Nuevo permiso','Permisos registrados'],
+      opsContractors: ['opsContractorForm','opsContractorsList','opsContractorState','Registrar contratista','Contratistas registrados']
+    };
+    if (!layouts[view]) return;
+    const [formId,listId,statusId,captureLabel,historyLabel] = layouts[view];
+    const form = by(formId), history = by(listId)?.closest('.advanced-panel');
+    const grid = history?.parentElement;
+    if (!grid) return;
+    grid.classList.add('v42-workbench');
+    history.classList.remove('report-card');
+    history.classList.add('v42-history');
+    history.id = view+'HistoryPanel';
+    const status = by(statusId);
+    if (status) { status.classList.add('v42-status'); grid.before(status); }
+    if (view === 'opsPermits' && writable) {
+      const config = by('opsAuthorizers')?.closest('.advanced-panel');
+      if (config) {
+        const detail = doc.createElement('details');
+        detail.className = 'v42-config';
+        const summary = doc.createElement('summary');
+        summary.textContent = 'Personal competente designado';
+        detail.append(summary);
+        config.before(detail);
+        config.querySelector('h3')?.remove();
+        config.classList.remove('report-card','advanced-panel');
+        detail.append(config);
+      }
+    }
+    if (!writable || !form) return;
+    form.classList.remove('report-card');
+    form.classList.add('v42-capture');
+    const tabs = doc.createElement('div');
+    tabs.className = 'v42-tabs';
+    tabs.setAttribute('role','tablist');
+    tabs.setAttribute('aria-label','Captura e historial');
+    const panels = [form,history], keys = ['capture','history'];
+    const buttons = [captureLabel,historyLabel].map((label,i) => {
+      const button = doc.createElement('button');
+      button.type = 'button';
+      button.id = view+(i===0?'CaptureTab':'HistoryTab');
+      button.setAttribute('role','tab');
+      button.setAttribute('aria-controls',panels[i].id);
+      button.textContent = label;
+      panels[i].setAttribute('role','tabpanel');
+      panels[i].setAttribute('aria-labelledby',button.id);
+      tabs.append(button);
+      return button;
+    });
+    const select = key => {
+      state.workbenchPanels[view] = key;
+      buttons.forEach((button,i) => {
+        const selected = keys[i]===key;
+        button.setAttribute('aria-selected',String(selected));
+        button.tabIndex = selected?0:-1;
+        panels[i].hidden = !selected;
+      });
+    };
+    buttons.forEach((button,i) => {
+      button.addEventListener('click',()=>select(keys[i]));
+      button.addEventListener('keydown',event=>{
+        if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
+        event.preventDefault();
+        const next=event.key==='Home'?0:event.key==='End'?1:1-i;
+        select(keys[next]);buttons[next].focus();
+      });
+    });
+    grid.before(tabs);
+    select(state.workbenchPanels[view] || 'capture');
+  }
+
   /* ---------------- Render ---------------- */
   function render(view) {
     const target = view || state.view || 'opsDashboard';
@@ -867,6 +945,7 @@
       body.querySelectorAll('button:not([data-alert-read])').forEach(el => el.remove());
       body.insertAdjacentHTML('afterbegin', '<p class="report-card" role="status">Modo de solo consulta: no tienes permiso de operación crítica para registrar, editar, autorizar ni cerrar.</p>');
     }
+    layoutOpsWorkbench(body,target,writable);
   }
 
   /* ---------------- Arranque con puerta de autenticación ---------------- */
