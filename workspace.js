@@ -58,19 +58,33 @@ function drawActions(){const all=scope(),list=actionRows();metrics('actionMetric
   const unique=rows=>{const byId=new Map(),other=[];for(const row of rows){if(row.id)byId.set(row.id,row);else other.push(row)}return [...byId.values(),...other]};
   const scopedReports=reportsState==='ready'?unique(reports.filter(r=>!activeScope||(r.ownerAccountId||'owner')===activeScope)):[];
   const bySupervisor=r=>!query||P.norm(r.supervisor).includes(P.norm(query));
-  const reportRows=scopedReports.filter(r=>{const day=validExecutiveDay(r.date);return day>=first&&day<=last&&bySupervisor(r)});
   const departmentLabel=r=>{const id=S.departmentOf?.(r);return id?(S.departmentName?.(id)||id):'Sin departamento asignado'};
+  const department=String(options.department||''),deptMatch=label=>!department||P.norm(label)===P.norm(department);
+  const reportRows=scopedReports.filter(r=>{const day=validExecutiveDay(r.date);return day>=first&&day<=last&&bySupervisor(r)&&deptMatch(departmentLabel(r))});
   const annualByMonth=Array.from({length:12},(_,i)=>({month:period.slice(0,4)+'-'+String(i+1).padStart(2,'0'),total:0,done:0}));
-  if(reportsState==='ready')for(const r of scopedReports){const d=validExecutiveDay(r.date);if(!d||d.slice(0,4)!==period.slice(0,4)||!bySupervisor(r))continue;const bin=annualByMonth[Number(d.slice(5,7))-1];bin.total++;if(r.status==='Finalizado')bin.done++}
+  if(reportsState==='ready')for(const r of scopedReports){const d=validExecutiveDay(r.date);if(!d||d.slice(0,4)!==period.slice(0,4)||!bySupervisor(r)||!deptMatch(departmentLabel(r)))continue;const bin=annualByMonth[Number(d.slice(5,7))-1];bin.total++;if(r.status==='Finalizado')bin.done++}
   const evidence=[];
   if(options.includeEvidence&&reportsState==='ready')for(const r of [...reportRows].filter(r=>r.status==='Finalizado').sort((a,b)=>String(b.date).localeCompare(String(a.date)))){for(const p of r.photos||[]){if(evidence.length>=6)break;const data=String(p.data||'');if(data.length<=1800000&&/^data:image\/(jpeg|png);base64,[A-Za-z0-9+/]+={0,2}$/.test(data))evidence.push({folio:r.folio||'Sin folio',date:validExecutiveDay(r.date),caption:String(p.caption||'Evidencia del formato'),data})}if(evidence.length>=6)break}
 
-  const actionRowsSafe=actionsState==='ready'?unique(actions.filter(a=>(!activeScope||(a.assignedAccountId||a.ownerAccountId||'owner')===activeScope)&&(!query||P.norm(a.owner).includes(P.norm(query)))&&(weekStart?executiveActionInWeek(a,first,last):P.inPeriod(a,period)))):[];
-  const programRows=programState==='ready'?P.matrix({plans:unique(plans.filter(r=>!activeScope||(r.assignedAccountId||r.ownerAccountId||'owner')===activeScope)),reports:scopedReports,actions:actionRowsSafe,types:S.types,period,query,today}):[];
-  const filteredScope=!!query||!!(activeScope&&(me.role==='admin'||me.permissions?.view_all));
+  const scopedActions=actionsState==='ready'?unique(actions.filter(a=>(!activeScope||(a.assignedAccountId||a.ownerAccountId||'owner')===activeScope)&&(!query||P.norm(a.owner).includes(P.norm(query))))):[];
+  const scopedPlans=programState==='ready'?unique(plans.filter(r=>!activeScope||(r.assignedAccountId||r.ownerAccountId||'owner')===activeScope)):[];
+  const actionRowsAll=scopedActions.filter(a=>weekStart?executiveActionInWeek(a,first,last):P.inPeriod(a,period));
+  const actionRowsSafe=actionRowsAll.filter(a=>deptMatch(departmentLabel(a)));
+  const matrixDepartment=r=>r.departmentId?(S.departmentName?.(r.departmentId)||r.departmentId):'Sin departamento asignado';
+  const matrixAt=month=>P.matrix({plans:scopedPlans,reports:scopedReports,actions:scopedActions.filter(a=>P.inPeriod(a,month)),types:S.types,period:month,query,today});
+  const programRowsAll=programState==='ready'?matrixAt(period):[];
+  const programRows=programRowsAll.filter(r=>deptMatch(matrixDepartment(r)));
+  const departments=[...new Set([...scopedReports.filter(bySupervisor).map(departmentLabel),...scopedActions.map(departmentLabel),...programRowsAll.map(matrixDepartment)])].sort((a,b)=>a.localeCompare(b,'es'));
+  const trend=options.includeTrend&&programState==='ready'?Array.from({length:6},(_,i)=>{
+    const month=new Date(Date.UTC(Number(period.slice(0,4)),Number(period.slice(5,7))-6+i,1)).toISOString().slice(0,7);
+    const rows=month===period?programRows:matrixAt(month).filter(r=>deptMatch(matrixDepartment(r)));
+    const goal=rows.reduce((n,r)=>n+r.p,0),credit=rows.reduce((n,r)=>n+r.cells.reduce((sum,c)=>sum+Math.min(c.p,c.e),0),0);
+    return {month,goal,credit,percent:goal?Math.round(credit/goal*100):null};
+  }):[];
+  const filteredScope=!!department||!!query||!!(activeScope&&(me.role==='admin'||me.permissions?.view_all));
   const accountLabel=activeScope&&(me.role==='admin'||me.permissions?.view_all)?by('userScope')?.selectedOptions?.[0]?.textContent||'Cuenta seleccionada':'';
-  const scopeLabel=[accountLabel,query?'Supervisor: '+query:''].filter(Boolean).join(' · ')||(me.role==='admin'||me.permissions?.view_all?'Vista general autorizada':'Mis registros autorizados');
-  return {accountId:me.id,period,today,first,last,mode:weekStart?'weekly':'monthly',filteredScope,scopeLabel,reportsState,actionsState,programState,
+  const scopeLabel=[accountLabel,query?'Supervisor: '+query:'',department?'Departamento: '+department:''].filter(Boolean).join(' · ')||(me.role==='admin'||me.permissions?.view_all?'Vista general autorizada':'Mis registros autorizados');
+  return {accountId:me.id,period,today,first,last,mode:weekStart?'weekly':'monthly',filteredScope,scopeLabel,reportsState,actionsState,programState,department,departments,trend,
    reportRows:reportRows.map(r=>({id:r.id,folio:r.folio,supervisor:r.supervisor,department:departmentLabel(r),group:S.types.find(t=>t.id===r.type)?.group||r.type,typeLabel:S.types.find(t=>t.id===r.type)?.name||'Formato',date:validExecutiveDay(r.date),status:r.status,group:P.groups.find(g=>g[0]===S.types.find(t=>t.id===r.type)?.group)?.[1]||'Otros formatos'})),
    actionRows:actionRowsSafe.map(a=>({id:a.id,folio:a.folio,owner:a.owner,department:departmentLabel(a),description:a.description,due:a.due||a.dueDate,start:a.start||a.date||'',status:a.status,priority:a.priority,progress:a.progress,verifiedDate:a.verifiedDate||''})),
    annualByMonth:reportsState==='ready'?annualByMonth:[],evidence,programBreakdown:programRows.map(r=>({owner:r.name,department:r.departmentId?(S.departmentName?.(r.departmentId)||r.departmentId):'Sin departamento asignado',goal:r.p,executed:r.e,credit:r.cells.reduce((n,c)=>n+Math.min(c.p,c.e),0)})),
