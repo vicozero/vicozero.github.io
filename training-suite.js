@@ -3,7 +3,7 @@ const E=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;',
 export async function installTrainingSuite({store,me,directory=[],topics,document:dom=document}={}){
  if(dom.getElementById('trainingSuite'))return;
  if(!topics){const r=await fetch('./safety-talk-topics.json');if(!r.ok)throw Error('No se pudo cargar el temario.');topics=(await r.json()).topics;}
- let materials=new Map(topics.map(t=>[t.id,t])),schedules=[],sessions=[];
+ let materials=new Map(topics.map(t=>[t.id,t])),schedules=[],sessions=[],calendarState='loading';
  const root=dom.createElement('section');root.id='trainingSuite';root.hidden=true;
  root.innerHTML=`<div class="panel"><div class="eyebrow">PLÁTICAS DE SEGURIDAD Y CAPACITACIÓN</div><h2>Planeación, materiales y asistencia</h2><p>Los 52 temas son una propuesta editable. Un tema breve no equivale por sí mismo a una capacitación formal acreditada.</p><div class="filter-bar"><input id="talkQuery" type="search" aria-label="Buscar tema" placeholder="Buscar tema o mes…"><input id="talkMonth" type="month" aria-label="Periodo"><button class="secondary" id="talkRefresh">Actualizar</button><button class="secondary" id="talkExport">Temario para Excel (.csv)</button></div><p id="talkStatus" role="status"></p><div id="talkIndicators" class="metrics"></div><h3>Calendario del periodo</h3><div id="talkCalendar"></div><h3>Temario anual y materiales</h3><div id="talkTopics"></div><h3>Ejecuciones y asistencia</h3><div id="talkSessions"></div></div>`;
  const main=dom.querySelector('main'),footer=main.querySelector('footer');if(footer)main.insertBefore(root,footer);else main.append(root);
@@ -14,9 +14,10 @@ export async function installTrainingSuite({store,me,directory=[],topics,documen
  function modal(title,content){const dialog=dom.createElement('dialog');dialog.innerHTML=`<form><div class="dialog-top"><h2>${E(title)}</h2><button class="close" type="button" aria-label="Cerrar">×</button></div><div class="editor-scroll">${content}<p data-error role="status"></p></div><div class="editor-footer"><button class="primary" type="submit">Guardar</button></div></form>`;dom.body.append(dialog);dialog.querySelector('.close').onclick=()=>{dialog.close();dialog.remove();};dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.addEventListener('cancel',()=>dialog.remove(),{once:true});dialog.showModal();return {dialog,form:dialog.querySelector('form'),error:dialog.querySelector('[data-error]')};}
  function label(name,title,value='',kind='text'){return `<label>${E(title)}${kind==='textarea'?`<textarea name="${name}" rows="5">${E(value)}</textarea>`:`<input name="${name}" type="${kind}" value="${E(value)}">`}</label>`;}
  async function refresh(){
-  try{const [savedTopics,planned,executed]=await Promise.all([store.list('talk_topics'),store.list('talk_schedules'),store.list('talk_sessions')]);materials=new Map([...topics,...savedTopics].map(t=>[t.id,t]));schedules=planned;sessions=executed;notify('Datos centrales actualizados. Los materiales conservan su estado de aprobación.');}
-  catch(error){notify('No se pudo consultar el programa central: '+error.message);}
+  try{const [savedTopics,planned,executed]=await Promise.all([store.list('talk_topics'),store.list('talk_schedules'),store.list('talk_sessions')]);materials=new Map([...topics,...savedTopics].map(t=>[t.id,t]));schedules=planned;sessions=executed;calendarState='ready';notify('Datos centrales actualizados. Los materiales conservan su estado de aprobación.');}
+  catch(error){calendarState='error';notify('No se pudo consultar el programa central: '+error.message);}
   render();
+  globalThis.dispatchEvent?.(new Event('sm:field-source'));
  }
  function render(){
   const query=by('talkQuery').value.toLowerCase(),period=by('talkMonth').value;
@@ -42,5 +43,7 @@ export async function installTrainingSuite({store,me,directory=[],topics,documen
  dom.addEventListener('click',event=>{if(event.target.closest('[data-view],[data-normative-view]'))root.hidden=true;});
  by('talkQuery').oninput=render;by('talkMonth').onchange=render;by('talkRefresh').onclick=refresh;
  by('talkExport').onclick=()=>{const cell=value=>'"'+String(value??'').replace(/^[=+@-]/,"' $&").replaceAll('"','""')+'"';const csv='\uFEFF'+[['Código','Mes','Tema','Estado'],...[...materials.values()].map(t=>[t.id,t.month,t.title,t.status])].map(row=>row.map(cell).join(',')).join('\r\n');const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));const a=dom.createElement('a');a.href=url;a.download='Sierra-Madre-temario.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+ // A read-only projection, shared with the preventive calendar. Refresh is opt-in.
+ globalThis.SMTrainingCalendar={snapshot:()=>globalThis.AUTH?.user?.id===me.id&&globalThis.AUTH.user.active!==false?{accountId:me.id,state:calendarState,schedules:calendarState==='ready'?schedules.map(s=>({id:s.id,date:s.date,department:s.department,place:s.place,ownerAccountId:s.ownerAccountId,assignedAccountId:s.assignedAccountId,instructorId:s.instructorId,supervisor:directory.find(p=>p.id===s.instructorId)?.name||'',title:materials.get(s.topicId)?.title||s.topicId,status:sessions.some(x=>x.scheduleId===s.id&&x.status==='Ejecutada')?'Ejecutada':s.status})):[]}:null,refresh:()=>globalThis.AUTH?.user?.id===me.id?refresh():Promise.resolve()};
  render();return {refresh,render};
 }
