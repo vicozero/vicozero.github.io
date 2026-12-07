@@ -33,6 +33,10 @@
     { id: 'sustancias', name: 'Sustancias peligrosas', checks: ['Hoja de seguridad disponible', 'Etiquetado', 'EPP químico', 'Control de derrames', 'Almacenamiento segregado'] },
     { id: 'explosivos', name: 'Explosivos y voladuras', checks: ['Procedimiento autorizado', 'Personal certificado', 'Plan de voladura', 'Perímetro y evacuación', 'Revisión postvoladura'] },
     { id: 'mantenimiento', name: 'Mantenimiento de maquinaria', checks: ['Bloqueo antes de intervenir', 'Orden de trabajo', 'Repuestos certificados', 'Prueba operativa', 'Retiro de herramientas'] },
+    { id: 'vehiculos-ligeros', name: 'Vehículos ligeros en operación minera', checks: ['Verificación preoperacional documentada', 'Conductor autorizado para el tipo de vehículo', 'Condición de frenos, dirección y neumáticos', 'Control de tránsito y comunicación en la ruta', 'Medios previstos para emergencia'] },
+    { id: 'incendios', name: 'Prevención de incendios en instalaciones y mina', checks: ['Inspección del área y fuentes de ignición', 'Acceso libre a medios de emergencia', 'Medios contra incendio revisados', 'Vías de evacuación identificadas', 'Personal informado del procedimiento aplicable'] },
+    { id: 'transportadores', name: 'Transportadores y mecanismos en movimiento', checks: ['Guardas y accesos revisados', 'Dispositivos de paro verificados por personal autorizado', 'Control de energías para intervención', 'Delimitación de áreas de atrapamiento', 'Registro de desviaciones y atención'] },
+    { id: 'maquinaria-pesada', name: 'Operación de maquinaria pesada', checks: ['Inspección preoperacional documentada', 'Medios de comunicación y visibilidad revisados', 'Condición de sistemas de protección', 'Zona de interacción delimitada', 'Operador con autorización documentada'] },
     { id: 'protecciones', name: 'Sistemas de protección y dispositivos de seguridad', checks: ['Guardas instaladas', 'Interbloqueos operativos', 'Alarmas y sensores', 'Ensayo funcional', 'Registro de calibración'] }
   ];
 
@@ -98,51 +102,52 @@
 
   /* ---------------- Controles críticos ---------------- */
   function categoryById(id) { return CONTROL_CATEGORIES.find(c => c.id === id) || null; }
+  // No default pass. Percent means answered applicable checks only; pending is
+  // not scored, and all-NA is not compliance.
+  function controlAssessment(checks) {
+    const rows=asList(checks),counts={total:rows.length,passed:0,failed:0,na:0,pending:0};
+    for(const row of rows){const v=row&&row.result;if(v==='Cumple')counts.passed++;else if(v==='No cumple')counts.failed++;else if(v==='No aplica')counts.na++;else counts.pending++;}
+    const applicable=counts.passed+counts.failed;
+    return {...counts,applicable,coverage:counts.total?Math.round((counts.total-counts.pending)*100/counts.total):0,
+      percent:applicable&&!counts.pending?Math.round(counts.passed*100/applicable):null,
+      result:counts.failed?'No cumple':counts.pending||!applicable?'Sin evaluar':'Cumple'};
+  }
   function createControl(data, records) {
-    const errors = checkRequired(data, ['categoryId', 'departmentId', 'supervisor', 'date']);
-    const category = categoryById(data && data.categoryId);
-    if (!category) errors.push('categoryId no está en el catálogo');
-    if (!validString(data && data.result)) errors.push('resultado es obligatorio');
-    if (errors.length) return { ok: false, errors };
-    const checks = asList(data.checklist && data.checklist.length ? data.checklist : category.checks).map((item, i) => {
-      const explicit = typeof item === 'object' && item !== null ? item.result : null;
-      const byIndex = asList(data.checkResults)[i];
-      return {
-        index: i,
-        label: typeof item === 'string' ? item : String(item.label || item.name || 'Control ' + (i + 1)),
-        result: String(explicit || byIndex || 'Pendiente'),
-        note: typeof item === 'object' && item !== null ? String(item.note || '') : ''
-      };
+    const errors=checkRequired(data,['categoryId','departmentId','supervisor','date']);
+    const category=categoryById(data&&data.categoryId);
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(String(data?.date||''))||!Number.isFinite(Date.parse(data.date+'T00:00:00Z'))||new Date(data.date+'T00:00:00Z').toISOString().slice(0,10)!==data.date)errors.push('Fecha de evaluación inválida.');
+    if(!category)errors.push('La categoría no está en el catálogo.');
+    if(!category||errors.length)return {ok:false,errors};
+    const raw=asList(data.checklist),results=asList(data.checkResults);
+    const checks=category.checks.map((label,i)=>{
+      const r=raw[i]&&typeof raw[i]==='object'?raw[i]:{};
+      return {index:i,label:String(label),result:String(r.result||results[i]||'Pendiente'),
+        note:String(r.note||'').trim().slice(0,2000),evidenceRef:String(r.evidenceRef||'').trim().slice(0,400),
+        photo:typeof r.photo==='string'&&/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(r.photo)?r.photo:'',
+        action:String(r.action||data.correctiveAction||'').trim().slice(0,2000),responsible:String(r.responsible||data.responsible||'').trim().slice(0,200),
+        due:String(r.due||data.due||'').slice(0,10)};
     });
-    const failed = checks.filter(c => /no cumple|nc|fail|false/i.test(String(c.result)));
-    const record = {
-      collection: 'criticalControls',
-      id: 'CC-' + shortId(JSON.stringify(data) + today()),
-      folio: folio('CC', records),
-      categoryId: category.id,
-      categoryName: category.name,
-      checklist: checks,
-      departmentId: String(data.departmentId),
-      area: String(data.area || ''),
-      equipmentId: String(data.equipmentId || ''),
-      supervisor: String(data.supervisor),
-      date: isoDate(data.date),
-      result: String(data.result),
-      failedCount: failed.length || (/no cumple/i.test(String(data.result)) ? 1 : 0),
-      deviation: String(data.deviation || ''),
-      correctiveAction: String(data.correctiveAction || ''),
-      responsible: String(data.responsible || ''),
-      verification: String(data.verification || ''),
-      evidence: asList(data.evidence).map(e => ({ name: String(e.name || ''), ref: String(e.ref || ''), type: String(e.type || '') })),
-      status: failed.length || /no cumple/i.test(String(data.result)) ? 'No cumple' : 'Cumplido',
-      humanEvaluationRequired: true,
-      autoApprovalAllowed: false,
-      createdBy: String(data.createdBy || ''),
-      ownerAccountId: String(data.ownerAccountId || data.createdBy || ''),
-      createdAt: new Date().toISOString(),
-      audit: [audit('criticalControls.create', data.createdBy, { id: 'CC-' + shortId(JSON.stringify(data) + today()) })]
-    };
-    return { ok: true, record };
+    const assessment=controlAssessment(checks);
+    if(assessment.pending)errors.push('Responde explícitamente todos los requisitos; no se puede registrar una evaluación incompleta.');
+    if(!assessment.applicable)errors.push('No se puede declarar cumplimiento si todos los requisitos son No aplica.');
+    if(raw.length&&raw.length!==category.checks.length)errors.push('La plantilla debe conservar todos sus requisitos.');
+    if(checks.some(r=>r.result==='No aplica'&&!r.note))errors.push('Justifica cada requisito No aplica.');
+    if(checks.some(r=>r.result==='No cumple'&&(!r.note||!r.action||!r.responsible||!/^\d{4}-\d{2}-\d{2}$/.test(r.due)||!Number.isFinite(Date.parse(r.due+'T00:00:00Z'))||new Date(r.due+'T00:00:00Z').toISOString().slice(0,10)!==r.due||r.due<String(data.date).slice(0,10))))errors.push('Cada incumplimiento requiere observación, acción, responsable y fecha compromiso válida.');
+    if(checks.some(r=>r.photo.length>150000)||checks.reduce((n,r)=>n+r.photo.length,0)>360000)errors.push('Reduce el tamaño o número de fotografías (máximo 360 KB codificados en total).');
+    if(errors.length)return {ok:false,errors};
+    const failed=checks.filter(c=>c.result==='No cumple'),id='CC-'+shortId(JSON.stringify(data)+today());
+    return {ok:true,record:{
+      collection:'criticalControls',id,folio:folio('CC',records),categoryId:category.id,categoryName:category.name,checklist:checks,
+      assessmentVersion:34,assessment,departmentId:String(data.departmentId),area:String(data.area||''),equipmentId:String(data.equipmentId||''),
+      locationKind:String(data.locationKind||''),mineZone:String(data.mineZone||''),mineLevel:String(data.mineLevel||''),mineVein:String(data.mineVein||''),mineLabor:String(data.mineLabor||''),locationDetail:String(data.locationDetail||''),
+      shift:String(data.shift||''),supervisor:String(data.supervisor),date:isoDate(data.date),result:assessment.result,failedCount:failed.length,
+      deviation:String(data.deviation||failed.map(r=>r.note).join('; ')),correctiveAction:String(data.correctiveAction||failed.map(r=>r.action).join('; ')),
+      responsible:String(data.responsible||failed[0]?.responsible||''),verification:String(data.verification||''),
+      evidence:asList(data.evidence).map(e=>({name:String(e.name||''),ref:String(e.ref||''),type:String(e.type||'')})),
+      status:assessment.failed?'No cumple':'Cumplido',humanEvaluationRequired:true,autoApprovalAllowed:false,
+      createdBy:String(data.createdBy||''),ownerAccountId:String(data.ownerAccountId||data.createdBy||''),createdAt:new Date().toISOString(),
+      audit:[audit('criticalControls.create',data.createdBy,{id})]
+    }};
   }
   function escalateControl(record) {
     return {
@@ -671,7 +676,7 @@
   const API = {
     DAY, CONTROL_CATEGORIES, INCIDENT_TYPES, SEVERITY, CONTROL_STATES, INCIDENT_STATES, PERMIT_STATES, CONTRACTOR_STATES, PRIORITIES, EFFICACY_STATES, KPI_FORMULAS_OPS,
     norm, isoDate, today, addDays, daysBetween, folio, audit, splitSensitive,
-    categoryById, createControl, escalateControl, verifyControl,
+    categoryById, controlAssessment, createControl, escalateControl, verifyControl,
     createIncident, addFiveWhys, addCausalTree, linkIncidentAction, verifyIncidentEfficacy,
     createPermit, submitPermit, authorizePermit, suspendPermit, closePermit, refreshPermitStates, isPermitActive,
     createContractor, contractorAlerts,
