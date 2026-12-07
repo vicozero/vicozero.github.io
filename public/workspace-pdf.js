@@ -152,6 +152,10 @@ globalThis.generateWorkspacePDF=async function(rows,options={}){
    {name:'Compromisos',widths:[23,27,65,20,20,18,15,25],rows:[['Folio','Responsable','Descripción','Vencimiento','Estado','Prioridad','Avance (%)','Atención'],...p.commitments.map(a=>[a.folio,a.owner,a.description,a.due,a.status,a.priority,a.progress,a.attention]),...(!p.includeDetails?[['Detalle omitido']]:!p.commitments.length?[[m.actionState==='ready'?'Sin compromisos abiertos':status(m.actionState)]]:[])]},
    {name:'Estados de acciones',widths:[32,18],rows:[['Estado excluyente','Cantidad'],...actionLabels.map(([k,label])=>[label,actions(p,k)]),['Disponibilidad',status(m.actionState)]]}
   ];
+  return managementWorkbook(sheets);
+ };
+ function managementWorkbook(sheets){
+  if(!Array.isArray(sheets)||!sheets.length||sheets.length>12||sheets.some(s=>!s.name||s.name.length>31||!s.widths?.length||!s.rows?.length))throw Error('Hojas inválidas.');
   const xml='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',ns='http://schemas.openxmlformats.org/spreadsheetml/2006/main',rel='http://schemas.openxmlformats.org/officeDocument/2006/relationships',pkg='http://schemas.openxmlformats.org/package/2006/relationships',ct='http://schemas.openxmlformats.org/package/2006/content-types';
   const esc=v=>String(v??'').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g,'').slice(0,32767).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
   const col=i=>{let s='';for(i++;i;i=Math.floor((i-1)/26))s=String.fromCharCode(65+(i-1)%26)+s;return s};
@@ -168,7 +172,8 @@ globalThis.generateWorkspacePDF=async function(rows,options={}){
     return '<row r="'+(r+1)+'" ht="'+ht+'" customHeight="1">'+row.map((v,c)=>{const ref=col(c)+(r+1),style=r?'2':'1';return v==null?'<c r="'+ref+'" s="'+style+'"/>':typeof v==='number'&&Number.isFinite(v)?'<c r="'+ref+'" s="'+style+'"><v>'+v+'</v></c>':'<c r="'+ref+'" s="'+style+'" t="inlineStr"><is><t xml:space="preserve">'+esc(v)+'</t></is></c>'}).join('')+'</row>'
    }).join('')+'</sheetData><autoFilter ref="A1:'+end+'"/></worksheet>'
   });return zip(files)
- };
+ }
+ globalThis.generateManagementWorkbook=managementWorkbook;
 
  // v28: one slide model powers an in-page presentation and an editable .pptx.
  const slideColors={navy:'142938',dark:'0D202C',gold:'B99A58',white:'FFFFFF',ink:'203643',muted:'5E737E',light:'F0F4F5',line:'D5DFE3',green:'217D61',red:'AD3834',amber:'C18432',gray:'8899A2'};

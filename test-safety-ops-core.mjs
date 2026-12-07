@@ -7,18 +7,23 @@ const ok = r => { assert.equal(r.ok, true, JSON.stringify(r.errors || r.error));
 const base = { createdBy: 'qa-admin', ownerAccountId: 'qa-admin', departmentId: 'mantenimiento', area: 'Planta', equipmentId: 'EQ-01', date: '2026-11-20' };
 
 /* --- Catálogos y normalización --- */
-assert.equal(C.CONTROL_CATEGORIES.length, 14);
-assert.deepEqual(C.CONTROL_CATEGORIES.map(c => c.id), ['loto', 'altura', 'confinado', 'moviles', 'persona-maquinaria', 'ventilacion', 'sostenimiento', 'electrico', 'izaje', 'caliente', 'sustancias', 'explosivos', 'mantenimiento', 'protecciones']);
+assert.equal(C.CONTROL_CATEGORIES.length, 18);
+assert.deepEqual(C.CONTROL_CATEGORIES.map(c => c.id), ['loto', 'altura', 'confinado', 'moviles', 'persona-maquinaria', 'ventilacion', 'sostenimiento', 'electrico', 'izaje', 'caliente', 'sustancias', 'explosivos', 'mantenimiento', 'vehiculos-ligeros', 'incendios', 'transportadores', 'maquinaria-pesada', 'protecciones']);
 assert.equal(C.norm('Candadeo y Tarjeteo'), 'candadeo y tarjeteo');
 assert.equal(C.daysBetween('2026-11-20', '2026-11-23'), 3);
 assert.equal(C.addDays('2026-11-23', 30), '2026-12-23');
 
 /* --- Escenario C: control crítico fallido, alerta, acción y verificación --- */
-const control = ok(C.createControl({ ...base, categoryId: 'loto', supervisor: 'qa-sup', result: 'No cumple', deviation: 'Falta verificación de energía cero', correctiveAction: 'Aplicar LOTO y verificar', responsible: 'qa-maint' }, []));
+const control = ok(C.createControl({ ...base, categoryId: 'loto', supervisor: 'qa-sup', checklist: ['No cumple','Cumple','Cumple','Cumple','Cumple'].map(result=>({result,note:'Verificación de energía cero',action:'Aplicar LOTO y verificar',responsible:'qa-maint',due:'2026-11-25'})) }, []));
 assert.equal(control.status, 'No cumple');
 assert.equal(control.failedCount, 1);
 assert.equal(control.humanEvaluationRequired, true);
 assert.equal(control.autoApprovalAllowed, false);
+assert.equal(control.assessment.percent,80);
+assert.equal(C.createControl({...base,categoryId:'loto',supervisor:'qa-sup',result:'Cumple'},[]).ok,false);
+assert.equal(C.createControl({...base,categoryId:'loto',supervisor:'qa-sup',checkResults:Array(5).fill('No aplica')},[]).ok,false);
+assert.equal(C.createControl({...base,categoryId:'loto',supervisor:'qa-sup',checkResults:['No cumple','Cumple','Cumple','Cumple','Cumple']},[]).ok,false);
+assert.equal(C.controlAssessment([{result:'Cumple'},{result:'Pendiente'}]).percent,null);
 const alert = C.escalateControl(control);
 assert.equal(alert.type, 'controlCriticoFallido');
 assert.equal(alert.priority, 'Alta');
@@ -142,7 +147,7 @@ assert.match(xml, /Controles criticos/);
 assert.match(xml, /Incidentes/);
 
 /* --- Escenario E: conectividad, borradores y ausencia de duplicados --- */
-const offlineDraft = { ...base, categoryId: 'altura', supervisor: 'qa-sup', result: 'Cumple', status: 'Borrador' };
+const offlineDraft = { ...base, categoryId: 'altura', supervisor: 'qa-sup', checkResults: Array(4).fill('Cumple'), status: 'Borrador' };
 const retryA = ok(C.createControl(offlineDraft, []));
 const retryB = ok(C.createControl(offlineDraft, [retryA]));
 assert.notEqual(retryA.folio, retryB.folio, 'un reintento no debe reutilizar el folio');
@@ -151,4 +156,4 @@ assert.equal(C.createControl({ ...offlineDraft, categoryId: 'inexistente' }, [])
 assert.equal(C.createPermit({ ...base, activity: 'x', location: 'y', responsible: 'z', validFrom: '2026-11-30', validUntil: '2026-11-01' }, []).ok, false);
 assert.equal(C.createIncident({ ...base, type: 'desconocido', description: 'x' }, []).ok, false);
 
-console.log('Operación crítica: 14 categorías, controles, incidentes, permisos, contratistas, reincidencias, GMAO, 14 KPIs, 8 gráficos, alertas y 5 escenarios sintéticos: OK');
+console.log('Operación crítica: 18 categorías, controles, incidentes, permisos, contratistas, reincidencias, GMAO, 14 KPIs, 8 gráficos, alertas y 5 escenarios sintéticos: OK');

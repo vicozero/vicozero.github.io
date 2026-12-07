@@ -209,10 +209,28 @@
   function checklistMarkup(category) {
     const checks = list(category && category.checks);
     if (!checks.length) return '<p class="muted">La categoría no define puntos de verificación.</p>';
-    return checks.map((item, index) => {
-      const label = typeof item === 'string' ? item : String(item.label || item.name || 'Control ' + (index + 1));
-      return `<div class="advanced-check"><span>${esc(label)}</span><select name="check-${index}" aria-label="Resultado: ${esc(label)}"><option>Cumple</option><option>No cumple</option><option>No aplica</option></select><input type="text" name="note-${index}" placeholder="Observación"></div>`;
+    return checks.map((item,index)=>{
+      const label=typeof item==='string'?item:String(item.label||item.name||'Control '+(index+1));
+      return `<fieldset class="v40-control-check"><legend>${index+1}. ${esc(label)}</legend>
+        <div class="v40-check-grid"><label>Resultado explícito *<select name="check-${index}" required aria-label="Resultado: ${esc(label)}"><option value="">Sin evaluar</option><option>Cumple</option><option>No cumple</option><option>No aplica</option></select></label>
+        <label>Observación / justificación<input name="note-${index}" maxlength="2000" placeholder="Obligatoria para NC y NA"></label>
+        <label>Referencia de evidencia<input name="evidence-${index}" maxlength="400" placeholder="Folio, archivo o documento"></label>
+        <label>Foto (opcional)<input name="photo-${index}" type="file" accept="image/jpeg,image/png,image/webp,image/heic"></label></div>
+        <div class="v40-check-grid v40-nc" data-nc="${index}" hidden><label>Acción correctiva<input name="action-${index}" maxlength="2000"></label><label>Responsable<input name="owner-${index}" maxlength="200"></label><label>Fecha compromiso<input name="due-${index}" type="date"></label></div></fieldset>`;
     }).join('');
+  }
+  async function controlPhoto(file){
+    if(!file)return '';
+    if(file.size>20*1024*1024)throw Error('Selecciona una fotografía menor a 20 MB.');
+    const data=await new Promise((resolve,reject)=>{const img=new Image(),url=URL.createObjectURL(file);img.onload=()=>{
+      try{const canvas=doc.createElement('canvas'),scale=Math.min(1,700/Math.max(img.width,img.height));canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);let image=canvas.toDataURL('image/jpeg',.65);if(image.length>150000){canvas.width=Math.max(1,Math.round(canvas.width*.65));canvas.height=Math.max(1,Math.round(canvas.height*.65));canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);image=canvas.toDataURL('image/jpeg',.55)}if(image.length>150000)throw Error('La fotografía aún es demasiado grande.');resolve(image)}catch(e){reject(e)}finally{URL.revokeObjectURL(url)}
+    };img.onerror=()=>{URL.revokeObjectURL(url);reject(Error('No se pudo leer esta fotografía. Usa JPG o PNG.'))};img.src=url});
+    return data;
+  }
+  function controlPreview(form){
+    const checks=[...form.querySelectorAll('select[name^="check-"]')].map((el,i)=>{const panel=form.querySelector('[data-nc="'+i+'"]');if(panel)panel.hidden=el.value!=='No cumple';return {result:el.value}});
+    const result=C.controlAssessment(checks),summary=by('opsControlAssessment');if(summary)summary.textContent='Respondidos '+(result.total-result.pending)+' de '+result.total+' · '+(result.pending?'Evaluación incompleta':result.percent===null?'Sin requisitos aplicables':'Cumplimiento '+result.percent+'%')+' · '+result.failed+' incumplimiento(s)';
+    if(form.elements.result)form.elements.result.value=result.result;
   }
 
   function controlsMarkup() {
@@ -227,14 +245,17 @@
           <label>Equipo<input name="equipmentId"></label>
           <label>Supervisor *<input name="supervisor" required value="${esc(actor())}"></label>
           <label>Fecha *<input name="date" type="date" required value="${esc(today())}"></label>
-          <label>Resultado *<select name="result" required><option>Cumple</option><option>No cumple</option></select></label>
+          <label>Resultado calculado<input name="result" value="Sin evaluar" readonly></label>
+          <label>Turno<select name="shift"><option value="">Sin registrar</option><option>Día</option><option>Noche</option></select></label>
+          <label>Tipo de ubicación<select name="locationKind"><option value="">Sin clasificar</option><option>Superficie</option><option>Subterránea</option></select></label>
+          <label>Zona<input name="mineZone" maxlength="100"></label><label>Nivel<input name="mineLevel" maxlength="100"></label><label>Veta<input name="mineVein" maxlength="100"></label><label>Labor / instalación<input name="mineLabor" maxlength="150"></label><label>Ubicación específica<input name="locationDetail" maxlength="240"></label>
           <label>Evidencia (nombre o referencia)<input name="evidence" placeholder="Ej. Fotografía / acta"></label>
           <label>Desviación<textarea name="deviation" rows="2"></textarea></label>
           <label>Responsable<input name="responsible"></label>
           <label>Acción correctiva<textarea name="correctiveAction" rows="2"></textarea></label>
         </div>
         <datalist id="opsControlDepartments">${list(global.SM_DEPARTMENTS).map(dep => `<option value="${esc(dep.id)}">${esc(dep.name || '')}</option>`).join('')}</datalist>
-        <h4>Lista de verificación</h4>
+        <h4>Lista de verificación</h4><p id="opsControlAssessment" role="status" class="v33-warning">Sin evaluar · responde cada requisito.</p><p class="muted">Esta evaluación no sustituye procedimientos ni autoriza trabajos. Justifica los No aplica; documenta y atiende los incumplimientos. Fotografía comprimida por requisito (360 KB totales).</p>
         <div id="opsControlChecklist">${checklistMarkup(categories[0])}</div>
         <div class="advanced-actions"><button type="submit" class="primary" id="opsControlSave">Registrar control</button></div>
         <p id="opsControlState" class="muted" role="status">${statusOf('opsControls')}</p>
@@ -253,6 +274,7 @@
         <h4>${esc(control.folio || control.id)} · ${esc(control.categoryName || '')}</h4>
         <p>${esc(control.departmentId || '')} · ${esc(control.area || '')} · ${esc(control.date || '')} · Supervisor: ${esc(control.supervisor || '')}</p>
         <p><strong>Estado:</strong> <span class="light-${esc(lightFor(control.status))}">${esc(control.status || '')}</span> · <strong>Resultado:</strong> ${esc(control.result || '')} · Incumplimientos: ${esc(control.failedCount || 0)}</p>
+        ${control.assessmentVersion===34?`<p>Evaluación: ${esc(control.assessment?.percent??'—')} % · ${esc(control.assessment?.applicable??'—')} aplicables · ${esc(control.assessment?.na??'—')} NA</p><p>${esc([control.locationKind,control.mineZone,control.mineLevel,control.mineVein,control.mineLabor,control.locationDetail].filter(Boolean).join(' · '))}</p><details class="v40-control-detail"><summary>Ver requisitos y evidencias</summary>${list(control.checklist).map((r,i)=>`<article><strong>${esc(r.label)} · ${esc(r.result)}</strong><p>${esc(r.note)} · ${esc(r.evidenceRef)}</p>${typeof r.photo==='string'&&/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(r.photo)&&r.photo.length<=150000?`<img src="${esc(r.photo)}" alt="Evidencia del requisito ${i+1}" loading="lazy">`:''}${r.result==='No cumple'?`<p>${esc(r.action)} · ${esc(r.responsible)} · ${esc(r.due)}</p>${(global.AUTH.user.role==='admin'||(global.AUTH.user.permissions?.actions&&global.AUTH.user.permissions?.edit_actions))?`<button type="button" data-control-commit="${esc(control.id)}" data-control-index="${i}">Abrir compromiso vinculado</button>`:''}`:''}</article>`).join('')}</details>`:'<p class="muted">Evaluación histórica: no se recalifica con v34.</p>'}
         ${alert ? `<div class="ops-alert-box risk-critical" role="alert"><b>${esc(alert.title)}</b><p>${esc(alert.detail)}</p><p>Prioridad ${esc(alert.priority)} · Destinatario ${esc(alert.recipient)}</p><p>Se requiere verificación documentada antes del cierre.</p></div>` : ''}
         ${failed ? `<div class="ops-verify"><label>Verificación documentada *<input type="text" data-verify-text="${esc(control.id)}" placeholder="Qué se verificó y quién lo constata"></label><button type="button" class="primary" data-verify-control="${esc(control.id)}">Verificar y cerrar</button></div>` : ''}
         ${control.verification ? `<p><strong>Verificación:</strong> ${esc(control.verification)} · ${esc(control.verifiedBy || '')}</p>` : ''}
@@ -265,39 +287,43 @@
     if (!form) return;
     const categorySelect = by('opsControlCategory');
     categorySelect?.addEventListener('change', () => {
-      const box = by('opsControlChecklist');
-      if (box) box.innerHTML = checklistMarkup(C.categoryById(formValue(form, 'categoryId')));
+      const box=by('opsControlChecklist');if(box)box.innerHTML=checklistMarkup(C.categoryById(formValue(form,'categoryId')));controlPreview(form);
     });
-    form.addEventListener('submit', async event => {
-      event.preventDefault();
-      const categoryId = formValue(form, 'categoryId');
-      const category = C.categoryById(categoryId);
-      const checks = list(category && category.checks).map((item, index) => ({
-        label: typeof item === 'string' ? item : String(item.label || item.name || 'Control ' + (index + 1)),
-        result: formValue(form, 'check-' + index) || 'Pendiente',
-        note: formValue(form, 'note-' + index)
+    form.addEventListener('change',e=>{if(e.target.name?.startsWith('check-'))controlPreview(form)});
+    controlPreview(form);
+    let busy=false;
+    form.addEventListener('submit',async event=>{
+      event.preventDefault();if(busy||!canOperate())return;
+      const acct=actorId(),categoryId=formValue(form,'categoryId'),category=C.categoryById(categoryId),checks=list(category?.checks).map((label,index)=>({
+        label,result:formValue(form,'check-'+index)||'Pendiente',note:formValue(form,'note-'+index),evidenceRef:formValue(form,'evidence-'+index),
+        action:formValue(form,'action-'+index),responsible:formValue(form,'owner-'+index),due:formValue(form,'due-'+index)
       }));
-      const data = {
-        categoryId, checklist: checks,
-        departmentId: formValue(form, 'departmentId'), area: formValue(form, 'area'),
-        equipmentId: formValue(form, 'equipmentId'), supervisor: formValue(form, 'supervisor'),
-        date: formValue(form, 'date'), result: formValue(form, 'result'),
-        evidence: evidenceFrom(formValue(form, 'evidence')),
-        deviation: formValue(form, 'deviation'), responsible: formValue(form, 'responsible'),
-        correctiveAction: formValue(form, 'correctiveAction'),
-        createdBy: actor(), ownerAccountId: actorId()
-      };
-      const outcome = C.createControl(data, state.data.criticalControls);
-      if (!outcome.ok) { setStatus('opsControls', 'opsControlState', outcome.errors.join('; ')); return; }
-      try {
-        const saved = await saveRecord('criticalControls', outcome.record);
-        upsert('criticalControls', saved);
-        setStatus('opsControls', 'opsControlState', saved.status === 'No cumple'
-          ? `Control ${saved.folio} registrado. Alerta generada: requiere verificación documentada.`
-          : `Control ${saved.folio} registrado.`);
-        render();
-      } catch (error) { setStatus('opsControls', 'opsControlState', error.message); }
+      const data={categoryId,checklist:checks,departmentId:formValue(form,'departmentId'),area:formValue(form,'area'),equipmentId:formValue(form,'equipmentId'),
+        supervisor:formValue(form,'supervisor'),date:formValue(form,'date'),shift:formValue(form,'shift'),locationKind:formValue(form,'locationKind'),
+        mineZone:formValue(form,'mineZone'),mineLevel:formValue(form,'mineLevel'),mineVein:formValue(form,'mineVein'),mineLabor:formValue(form,'mineLabor'),locationDetail:formValue(form,'locationDetail'),
+        evidence:evidenceFrom(formValue(form,'evidence')),deviation:formValue(form,'deviation'),responsible:formValue(form,'responsible'),correctiveAction:formValue(form,'correctiveAction'),
+        createdBy:actor(),ownerAccountId:acct};
+      const preview=C.createControl(data,state.data.criticalControls);
+      if(!preview.ok){setStatus('opsControls','opsControlState',preview.errors.join('; '));return;}
+      busy=true;const submit=by('opsControlSave');submit.disabled=true;
+      try{
+        const files=checks.map((_,i)=>form.elements['photo-'+i]?.files?.[0]);for(let i=0;i<checks.length;i++)checks[i].photo=await controlPhoto(files[i]);
+        if(actorId()!==acct||!canOperate()||!form.isConnected)return;
+        const outcome=C.createControl(data,state.data.criticalControls);if(!outcome.ok)throw Error(outcome.errors.join('; '));
+        const saved=await saveRecord('criticalControls',outcome.record);
+        if(actorId()!==acct)return;upsert('criticalControls',saved);
+        setStatus('opsControls','opsControlState',saved.status==='No cumple'?`Control ${saved.folio} registrado. Alerta generada: requiere verificación documentada.`:`Control ${saved.folio} registrado.`);render();
+      }catch(error){setStatus('opsControls','opsControlState',error.message)}finally{busy=false;submit.disabled=false}
     });
+    body.querySelectorAll('[data-control-commit]').forEach(button=>button.addEventListener('click',()=>{
+      const u=global.AUTH?.user,control=list(state.data.criticalControls).find(r=>r.id===button.dataset.controlCommit),i=Number(button.dataset.controlIndex),row=control?.checklist?.[i];
+      if(!u||!control||row?.result!=='No cumple'||!(u.role==='admin'||u.permissions?.actions&&u.permissions?.edit_actions)||typeof global.openWorkspaceAction!=='function')return;
+      const ws=global.SMFieldWorkspace?.();if(!ws||ws.actionsState!=='ready'){setStatus('opsControls','opsControlState','Espera la consulta de acciones para evitar duplicados.');return}
+      if(u.role!=='admin'&&C.norm(row.responsible)!==C.norm(u.name)){setStatus('opsControls','opsControlState','Solicita al administrador que asigne esta acción al responsable indicado.');return}
+      const id='cc-'+control.id+'-'+i,existing=ws.actions.find(a=>a.id===id);
+      if(existing){global.openWorkspaceAction(id);return}
+      global.openWorkspaceAction(null,{id,sourceRecordId:control.id,sourceCheckIndex:i,description:row.action,owner:row.responsible,unit:control.area||control.departmentId,departmentId:control.departmentId,source:'Controles críticos',start:control.date,due:row.due,priority:'Alta'});
+    }));
     body.querySelectorAll('[data-verify-control]').forEach(button => button.addEventListener('click', async () => {
       const id = button.dataset.verifyControl;
       const control = list(state.data.criticalControls).find(row => row && row.id === id);
