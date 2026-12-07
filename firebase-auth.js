@@ -298,9 +298,13 @@ function installStore(currentUser, isFirebaseAdmin=false){
     if(path==='notices'){
       if(method==='GET'){
         const list=(data.notices||[]).filter(n=>(me.role==='admin'||(me.permissions&&me.permissions.view_all))||n.toAccountId===me.id||n.fromAccountId===me.id);
-        return json(list.map(n=>({...n,incoming:n.toAccountId===me.id,read:!!(data.reads&&data.reads[me.id]&&data.reads[me.id][n.id])})).sort((a,b)=>(b.created||'').localeCompare(a.created||'')));
+        return json(list.map(n=>({...n,incoming:n.toAccountId===me.id,read:!!data.reads?.[n.toAccountId]?.[n.id]})).sort((a,b)=>(b.created||'').localeCompare(a.created||'')));
       }
       const ids=Array.isArray(body.toAccountIds)?body.toAccountIds:[];
+      if(body.type==='Entrega de turno'){
+        if(me.active===false||(me.role!=='admin'&&me.permissions?.send_notices!==true))return json({error:'Sin permiso de envío de entregas.'},403);
+        if(ids.length!==1||ids[0]===me.id||!data.users?.some(u=>u.id===ids[0]&&u.active!==false)||typeof body.text!=='string'||!body.text.trim()||body.text.length>5000)return json({error:'Selecciona un receptor activo y documenta la entrega.'},400);
+      }
       const created=new Date().toISOString(); let count=0;
       data.notices=data.notices||[];
       for(const tid of ids){
@@ -314,6 +318,7 @@ function installStore(currentUser, isFirebaseAdmin=false){
     }
     const readMatch=path.match(/^notices\/([^/]+)\/read$/);
     if(readMatch && method==='POST'){
+      if(!(data.notices||[]).some(n=>n.id===readMatch[1]&&n.toAccountId===me.id))return json({error:'Solo el destinatario puede confirmar recepción.'},403);
       data.reads=data.reads||{}; data.reads[me.id]=data.reads[me.id]||{}; data.reads[me.id][readMatch[1]]=true; writeWS(data); return json({ok:true});
     }
     const delNotice=path.match(/^notices\/([^/]+)$/);
@@ -322,6 +327,7 @@ function installStore(currentUser, isFirebaseAdmin=false){
       const idx=(data.notices||[]).findIndex(n=>n.id===id);
       if(idx<0) return json({error:'Aviso no encontrado.'},404);
       const n=data.notices[idx];
+      if(n.type==='Entrega de turno')return json({error:'Las entregas conservan su historial.'},405);
       const can=(me.role==='admin'||(me.permissions&&me.permissions.view_all)||n.fromAccountId===me.id||n.toAccountId===me.id);
       if(!can) return json({error:'Sin permiso para eliminar este aviso.'},403);
       data.notices.splice(idx,1);

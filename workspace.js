@@ -57,15 +57,23 @@ function drawActions(){const all=scope(),list=actionRows();metrics('actionMetric
   const programState=!can('program')||!can('reports')?'denied':weekStart?'weekly':reportsState!=='ready'?reportsState:workState;
   const unique=rows=>{const byId=new Map(),other=[];for(const row of rows){if(row.id)byId.set(row.id,row);else other.push(row)}return [...byId.values(),...other]};
   const scopedReports=reportsState==='ready'?unique(reports.filter(r=>!activeScope||(r.ownerAccountId||'owner')===activeScope)):[];
-  const reportRows=scopedReports.filter(r=>{const day=validExecutiveDay(r.date);return day>=first&&day<=last&&(!query||P.norm(r.supervisor).includes(P.norm(query)))});
+  const bySupervisor=r=>!query||P.norm(r.supervisor).includes(P.norm(query));
+  const reportRows=scopedReports.filter(r=>{const day=validExecutiveDay(r.date);return day>=first&&day<=last&&bySupervisor(r)});
+  const departmentLabel=r=>{const id=S.departmentOf?.(r);return id?(S.departmentName?.(id)||id):'Sin departamento asignado'};
+  const annualByMonth=Array.from({length:12},(_,i)=>({month:period.slice(0,4)+'-'+String(i+1).padStart(2,'0'),total:0,done:0}));
+  if(reportsState==='ready')for(const r of scopedReports){const d=validExecutiveDay(r.date);if(!d||d.slice(0,4)!==period.slice(0,4)||!bySupervisor(r))continue;const bin=annualByMonth[Number(d.slice(5,7))-1];bin.total++;if(r.status==='Finalizado')bin.done++}
+  const evidence=[];
+  if(options.includeEvidence&&reportsState==='ready')for(const r of [...reportRows].filter(r=>r.status==='Finalizado').sort((a,b)=>String(b.date).localeCompare(String(a.date)))){for(const p of r.photos||[]){if(evidence.length>=6)break;const data=String(p.data||'');if(data.length<=1800000&&/^data:image\/(jpeg|png);base64,[A-Za-z0-9+/]+={0,2}$/.test(data))evidence.push({folio:r.folio||'Sin folio',date:validExecutiveDay(r.date),caption:String(p.caption||'Evidencia del formato'),data})}if(evidence.length>=6)break}
+
   const actionRowsSafe=actionsState==='ready'?unique(actions.filter(a=>(!activeScope||(a.assignedAccountId||a.ownerAccountId||'owner')===activeScope)&&(!query||P.norm(a.owner).includes(P.norm(query)))&&(weekStart?executiveActionInWeek(a,first,last):P.inPeriod(a,period)))):[];
   const programRows=programState==='ready'?P.matrix({plans:unique(plans.filter(r=>!activeScope||(r.assignedAccountId||r.ownerAccountId||'owner')===activeScope)),reports:scopedReports,actions:actionRowsSafe,types:S.types,period,query,today}):[];
   const filteredScope=!!query||!!(activeScope&&(me.role==='admin'||me.permissions?.view_all));
   const accountLabel=activeScope&&(me.role==='admin'||me.permissions?.view_all)?by('userScope')?.selectedOptions?.[0]?.textContent||'Cuenta seleccionada':'';
   const scopeLabel=[accountLabel,query?'Supervisor: '+query:''].filter(Boolean).join(' · ')||(me.role==='admin'||me.permissions?.view_all?'Vista general autorizada':'Mis registros autorizados');
   return {accountId:me.id,period,today,first,last,mode:weekStart?'weekly':'monthly',filteredScope,scopeLabel,reportsState,actionsState,programState,
-   reportRows:reportRows.map(r=>({date:validExecutiveDay(r.date),status:r.status,group:P.groups.find(g=>g[0]===S.types.find(t=>t.id===r.type)?.group)?.[1]||'Otros formatos'})),
-   actionRows:actionRowsSafe.map(a=>({id:a.id,folio:a.folio,owner:a.owner,description:a.description,due:a.due||a.dueDate,start:a.start||a.date||'',status:a.status,priority:a.priority,progress:a.progress,verifiedDate:a.verifiedDate||''})),
+   reportRows:reportRows.map(r=>({id:r.id,folio:r.folio,supervisor:r.supervisor,department:departmentLabel(r),typeLabel:S.types.find(t=>t.id===r.type)?.name||'Formato',date:validExecutiveDay(r.date),status:r.status,group:P.groups.find(g=>g[0]===S.types.find(t=>t.id===r.type)?.group)?.[1]||'Otros formatos'})),
+   actionRows:actionRowsSafe.map(a=>({id:a.id,folio:a.folio,owner:a.owner,department:departmentLabel(a),description:a.description,due:a.due||a.dueDate,start:a.start||a.date||'',status:a.status,priority:a.priority,progress:a.progress,verifiedDate:a.verifiedDate||''})),
+   annualByMonth:reportsState==='ready'?annualByMonth:[],evidence,programBreakdown:programRows.map(r=>({owner:r.name,department:r.departmentId?(S.departmentName?.(r.departmentId)||r.departmentId):'Sin departamento asignado',goal:r.p,executed:r.e,credit:r.cells.reduce((n,c)=>n+Math.min(c.p,c.e),0)})),
    programGroups:P.groups.map(([id,label])=>{const cells=programRows.map(row=>row.cells.find(c=>c.id===id)).filter(Boolean);return {id,label,goal:cells.reduce((n,c)=>n+c.p,0),executed:cells.reduce((n,c)=>n+c.e,0),credit:cells.reduce((n,c)=>n+Math.min(c.p,c.e),0)}})};
  };
  globalThis.renderWorkspace=renderWork;

@@ -135,7 +135,7 @@ globalThis.generateWorkspacePDF=async function(rows,options={}){
   const crc=b=>{let c=0xffffffff;for(const n of b)c=table[(c^n)&255]^(c>>>8);return (c^0xffffffff)>>>0};
   const parts=[],central=[];let offset=0,csize=0;
   for(const [name,body] of Object.entries(files)){
-   const n=enc.encode(name),b=enc.encode(body),c=crc(b),header=new Uint8Array(30+n.length),l=new DataView(header.buffer);
+   const n=enc.encode(name),b=body instanceof Uint8Array?body:enc.encode(body),c=crc(b),header=new Uint8Array(30+n.length),l=new DataView(header.buffer);
    l.setUint32(0,0x04034b50,true);l.setUint16(4,20,true);l.setUint16(6,0x800,true);l.setUint16(12,33,true);l.setUint32(14,c,true);l.setUint32(18,b.length,true);l.setUint32(22,b.length,true);l.setUint16(26,n.length,true);header.set(n,30);
    const h=new Uint8Array(46+n.length),d=new DataView(h.buffer);d.setUint32(0,0x02014b50,true);d.setUint16(4,20,true);d.setUint16(6,20,true);d.setUint16(8,0x800,true);d.setUint16(14,33,true);d.setUint32(16,c,true);d.setUint32(20,b.length,true);d.setUint32(24,b.length,true);d.setUint16(28,n.length,true);d.setUint32(42,offset,true);h.set(n,46);
    parts.push(header,b);central.push(h);offset+=header.length+b.length;csize+=h.length;
@@ -168,5 +168,114 @@ globalThis.generateWorkspacePDF=async function(rows,options={}){
     return '<row r="'+(r+1)+'" ht="'+ht+'" customHeight="1">'+row.map((v,c)=>{const ref=col(c)+(r+1),style=r?'2':'1';return v==null?'<c r="'+ref+'" s="'+style+'"/>':typeof v==='number'&&Number.isFinite(v)?'<c r="'+ref+'" s="'+style+'"><v>'+v+'</v></c>':'<c r="'+ref+'" s="'+style+'" t="inlineStr"><is><t xml:space="preserve">'+esc(v)+'</t></is></c>'}).join('')+'</row>'
    }).join('')+'</sheetData><autoFilter ref="A1:'+end+'"/></worksheet>'
   });return zip(files)
+ };
+
+ // v28: one slide model powers an in-page presentation and an editable .pptx.
+ const slideColors={navy:'142938',dark:'0D202C',gold:'B99A58',white:'FFFFFF',ink:'203643',muted:'5E737E',light:'F0F4F5',line:'D5DFE3',green:'217D61',red:'AD3834',amber:'C18432',gray:'8899A2'};
+ function imageDimensions(data){
+  try{
+   if(!/^data:image\/(jpeg|png);base64,[A-Za-z0-9+/]+={0,2}$/.test(data)||data.length>1800000)return null;
+   const bytes=Uint8Array.from(atob(data.split(',')[1]),c=>c.charCodeAt(0)),view=new DataView(bytes.buffer);
+   if(data.startsWith('data:image/png')&&bytes.length>24&&view.getUint32(0)===0x89504e47)return {width:view.getUint32(16),height:view.getUint32(20),bytes,ext:'png'};
+   if(bytes[0]!==255||bytes[1]!==216)return null;
+   let i=2;while(i+9<bytes.length){if(bytes[i++]!==255)continue;let tag=bytes[i++];while(tag===255&&i<bytes.length)tag=bytes[i++];if(tag===216||tag===217||tag===1)continue;const len=view.getUint16(i);if(len<2||i+len>bytes.length)break;if([192,193,194,195,197,198,199,201,202,203,205,206,207].includes(tag))return {width:view.getUint16(i+5),height:view.getUint16(i+3),bytes,ext:'jpeg'};i+=len}
+  }catch{}return null
+ }
+ const cut=(value,len)=>{const s=String(value??'').replace(/\s+/g,' ').trim();return s.length<=len?s:s.slice(0,len-1)+'…'};
+ function slideTextLines(value,w,size,maxLines=1){
+  const limit=Math.max(4,Math.floor(w/(size*.57))),lines=[];
+  let line='';for(const word of String(value??'').replace(/\s+/g,' ').trim().split(' ')){if(!word)continue;let v=word;if(v.length>limit){if(line){lines.push(line);line=''}while(v.length>limit){lines.push(v.slice(0,limit));v=v.slice(limit)}}if(line&&line.length+1+v.length>limit){lines.push(line);line=v}else line+=(line?' ':'')+v}if(line||!lines.length)lines.push(line);
+  if(lines.length>maxLines){const out=lines.slice(0,maxLines);out[maxLines-1]=cut(out[maxLines-1],Math.max(2,limit-1))+'…';return out}return lines;
+ }
+ globalThis.SMExecutiveSlides=function(p,groups=[],evidence=[]){
+  if(!p?.model)return [];const m=p.model,C=slideColors,slides=[];
+  const rect=(s,x,y,w,h,fill)=>s.shapes.push({kind:'rect',x,y,w,h,fill});
+  const text=(s,value,x,y,w,h,size=26,color=C.ink,bold=false,maxLines=1)=>s.shapes.push({kind:'text',lines:slideTextLines(value,w,size,maxLines),x,y,w,h,size,color,bold});
+  const base=(heading,sub='')=>{const s={title:heading,shapes:[]};slides.push(s);rect(s,0,0,1280,720,C.white);rect(s,0,0,1280,76,C.navy);rect(s,0,76,1280,4,C.gold);text(s,'CENTINELA  /  SIERRA MADRE',48,24,850,34,22,C.white,true);text(s,'SEGURIDAD INDUSTRIAL',950,28,280,24,14,C.white,true);text(s,heading,48,103,1184,57,39,C.ink,true);if(sub)text(s,sub,48,166,1184,45,19,C.muted,false,2);rect(s,48,670,1184,2,C.line);text(s,'USO INTERNO  |  '+p.first+' a '+p.last+'  |  Corte '+m.today,48,683,1080,24,15,C.muted);text(s,String(slides.length).padStart(2,'0'),1180,683,52,22,16,C.muted,true);return s};
+  let s={title:'Reporte de seguridad industrial',shapes:[]};slides.push(s);rect(s,0,0,1280,720,C.navy);rect(s,0,0,22,720,C.gold);rect(s,70,540,1140,3,C.gold);text(s,'SIERRA MADRE  /  CENTINELA',72,65,1100,50,30,C.white,true);text(s,'Informe de seguridad industrial',72,180,1100,140,62,C.white,true,2);text(s,p.mode==='weekly'?'REPORTE SEMANAL':'REPORTE MENSUAL',75,345,1100,42,27,C.gold,true);text(s,p.first+' a '+p.last,75,404,1100,55,32,C.white);text(s,scope(p),75,470,1090,65,20,C.white,false,2);text(s,'Corte de consulta: '+m.today+'  |  Uso interno',75,580,1080,35,20,C.white);
+  s=base('Resumen ejecutivo','Indicadores del periodo y alcance autorizado');
+  const metrics=[['FORMATOS FINALIZADOS',fmt(reports(p,'done')),m.reportState==='ready'?m.reportCounts.total+' registrados, '+m.reportCounts.draft+' borradores':status(m.reportState)],['PROGRAMA',program(p),m.programState==='ready'?m.credit+' de '+m.goal+' acreditadas':status(m.programState)],['COMPROMISOS ABIERTOS',m.actionState==='ready'?String(p.commitmentCount):'No disponible',m.actionState==='ready'?m.actionCounts.overdue+' vencidos, '+m.verifyTotal+' por verificar':status(m.actionState)],['ALERTAS PRIORITARIAS',fmt(alerts(p)),status(m.opsState)+' · alertas actuales']];
+  metrics.forEach(([label,val,detail],i)=>{const x=48+(i%2)*600,y=228+Math.floor(i/2)*156;rect(s,x,y,584,140,C.light);rect(s,x,y,6,140,i===2&&m.actionCounts.overdue?C.red:C.gold);text(s,label,x+20,y+15,544,23,17,C.muted,true);text(s,val,x+20,y+45,544,62,val.length>21?27:36,C.ink,true,2);text(s,detail,x+20,y+116,544,22,15,C.muted)});
+  rect(s,48,547,1184,96,C.light);text(s,m.signalTitle,65,555,1148,32,25,C[m.signal]||C.gray,true);text(s,m.signalDetail+(m.incomplete?' Fuentes incompletas.':''),65,594,1148,45,19,C.muted,false,2);
+  s=base('Actividad del periodo','Formatos registrados y finalizados por día');
+  if(p.daily.length){const max=Math.max(1,...p.daily.map(d=>d.total)),left=95,top=245,h=290,step=1110/p.daily.length;rect(s,left,top,1110,1,C.line);rect(s,left,top+h,1110,2,C.line);text(s,max,48,top-10,44,30,18,C.muted);text(s,'0',62,top+h-10,30,25,18,C.muted);
+   p.daily.forEach((d,i)=>{const x=left+i*step+step*.15,w=step*.7,th=d.total/max*h,dh=d.done/max*h;if(th)rect(s,x,top+h-th,w,th,C.line);if(dh)rect(s,x,top+h-dh,w,dh,C.green);if(p.daily.length<=7||i%5===0||i===p.daily.length-1){text(s,p.mode==='weekly'?d.date.slice(-2)+'/'+d.date.slice(5,7):d.date.slice(-2),x-1,top+h+10,Math.max(step,32),28,p.daily.length<=7?18:14,C.muted)}});
+   rect(s,60,583,16,16,C.green);text(s,'Finalizados',84,580,230,22,17,C.ink);rect(s,300,583,16,16,C.line);text(s,'Otros estados',324,580,240,22,17,C.ink);text(s,compare(p),60,624,1155,32,17,C.muted,false,1);
+  }else text(s,'Tendencia no disponible: '+status(m.reportState),48,280,1184,80,30,C.muted,true,2);
+  const activityRows=p.activities||[];
+  for(let i=0;i<Math.max(1,activityRows.length);i+=7){s=base(p.mode==='weekly'?'Actividades finalizadas':'Programa y avance por actividad',p.mode==='weekly'?'Sin meta semanal asignada; se muestran formatos finalizados':'Meta, ejecución, acreditación y pendientes');const subset=activityRows.slice(i,i+7);
+   if(!subset.length){text(s,p.mode==='weekly'?(m.reportState==='ready'?'Sin formatos finalizados':status(m.reportState)):(m.programState==='ready'?'Sin metas ni ejecución asociadas':status(m.programState)),48,275,1184,90,30,C.muted,true,2);continue}
+   const cols=[['Actividad',48,540],['Meta',610,134],['Ejecutadas',760,140],['Acreditadas',918,145],['Pendientes',1090,142]];rect(s,48,228,1184,45,C.navy);for(const [label,x,w] of cols)text(s,label,x+8,241,w-16,25,17,C.white,true);
+   subset.forEach((a,j)=>{const y=280+j*49;rect(s,48,y,1184,44,j%2?C.white:C.light);text(s,a.label,56,y+9,530,30,19,C.ink,true,1);[a.goal,a.executed,a.credit,a.goal==null?null:Math.max(0,a.goal-a.credit)].forEach((v,k)=>text(s,v==null?'—':v,cols[k+1][1]+8,y+8,cols[k+1][2]-16,28,20,C.ink,true))});
+  }
+  s=base('Estado de los compromisos','Categorías excluyentes, según el corte actual de consulta');
+  if(m.actionState==='ready'){
+   const max=Math.max(1,...actionLabels.map(([k])=>m.actionCounts[k]));actionLabels.forEach(([k,label],i)=>{const y=233+i*66,n=m.actionCounts[k];text(s,label,55,y,292,36,24,C.ink,true);rect(s,350,y+5,800,27,C.light);if(n)rect(s,350,y+5,n/max*800,27,k==='overdue'?C.red:k==='soon'?C.amber:k==='closed'?C.green:C.gray);text(s,n,1165,y,65,36,24,C.ink,true)});
+  }else text(s,status(m.actionState),48,290,1180,60,30,C.muted,true);
+  if(Array.isArray(groups)&&groups.length){const rows=groups.slice(0,8);s=base('Resultados por departamento','Ordenados por vencimientos y prioridad crítica; alcance autorizado');
+   const labels=[['Departamento',48,475],['Finalizados',540,150],['Crédito / meta',708,195],['Abiertas',910,130],['Vencidas',1055,160]];rect(s,48,225,1184,44,C.navy);labels.forEach(([label,x,w])=>text(s,label,x+8,238,w-16,25,16,C.white,true));
+   rows.forEach((r,i)=>{const y=276+i*43;rect(s,48,y,1184,40,i%2?C.white:C.light);text(s,r.label,56,y+9,460,25,19,C.ink,true);[m.reportState==='ready'?r.done:'—',m.programState==='ready'?(r.goal?r.credit+'/'+r.goal:'Sin meta'):'—',m.actionState==='ready'?r.open:'—',m.actionState==='ready'?r.overdue:'—'].forEach((v,j)=>text(s,v,labels[j+1][1]+8,y+9,labels[j+1][2]-16,25,18,j===3&&r.overdue?C.red:C.ink,true))});text(s,'Mostrando '+rows.length+' de '+groups.length+' departamentos; consulta el centro de mando para el detalle.',55,633,1170,24,16,C.muted);
+  }
+  if(p.includeDetails&&p.commitments?.length){const items=p.commitments.slice(0,10);for(let i=0;i<items.length;i+=5){s=base('Compromisos prioritarios','Mostrando '+items.length+' de '+p.commitmentCount+' compromisos abiertos; detalle completo en PDF o Excel');items.slice(i,i+5).forEach((a,j)=>{const y=224+j*83;rect(s,48,y,1184,73,C.light);rect(s,48,y,5,73,a.rank===0?C.red:a.rank===1?C.amber:C.gray);text(s,a.folio+'  |  '+a.owner,64,y+8,785,25,19,C.ink,true,1);text(s,a.description,64,y+35,785,34,16,C.muted,false,2);text(s,a.due+'  |  '+a.attention,870,y+10,344,25,18,a.rank===0?C.red:C.ink,true,1);text(s,a.status+'  |  '+(a.progress==null?'Sin avance':a.progress+'%'),870,y+41,344,25,16,C.muted, false,1)})}}
+  const images=(Array.isArray(evidence)?evidence:[]).slice(0,6).flatMap(e=>{const dim=imageDimensions(e.data);return dim&&dim.width>0&&dim.height>0?[{...e,dim}]:[]});
+  for(let i=0;i<images.length;i+=2){s=base('Evidencias del periodo','Fotografías disponibles de formatos finalizados en el alcance autorizado');images.slice(i,i+2).forEach((e,j)=>{const x=48+j*600,boxW=584,boxH=330,y=225;rect(s,x,y,boxW,boxH,C.light);const ratio=Math.min(boxW/e.dim.width,boxH/e.dim.height),w=e.dim.width*ratio,h=e.dim.height*ratio;s.shapes.push({kind:'image',x:x+(boxW-w)/2,y:y+(boxH-h)/2,w,h,data:e.data,ext:e.dim.ext,bytes:e.dim.bytes});text(s,e.folio+' | '+e.date,x,y+boxH+12,boxW,26,18,C.ink,true);text(s,e.caption,x,y+boxH+43,boxW,56,17,C.muted,false,3)})}
+  s=base('Criterios de interpretación','Fuentes y límites de las cifras presentadas');
+  notes(p).forEach((n,i)=>{const y=226+i*68;rect(s,49,y+3,8,39,C.gold);text(s,n,73,y,1150,60,22,C.ink,false,2)});
+  return slides
+ };
+ // Native PowerPoint DrawingML shapes and pictures; no macros or external links.
+ globalThis.generateExecutivePresentation=function(slides){
+  if(!Array.isArray(slides)||!slides.length)throw Error('No hay diapositivas para exportar.');
+  const nsP='http://schemas.openxmlformats.org/presentationml/2006/main',nsA='http://schemas.openxmlformats.org/drawingml/2006/main',rel='http://schemas.openxmlformats.org/officeDocument/2006/relationships',pkg='http://schemas.openxmlformats.org/package/2006/relationships',ct='http://schemas.openxmlformats.org/package/2006/content-types',xml='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',EMU=9525;
+  const x=v=>String(v??'').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g,'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[ch]));
+  const N=v=>Math.round(Number(v)*EMU),color=v=>/^[0-9A-F]{6}$/i.test(v)?v:'203643';
+  const tr=s=>'<a:xfrm><a:off x="'+N(s.x)+'" y="'+N(s.y)+'"/><a:ext cx="'+N(s.w)+'" cy="'+N(s.h)+'"/></a:xfrm>';
+  const fill=v=>'<a:solidFill><a:srgbClr val="'+color(v)+'"/></a:solidFill>';
+  const group='<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>';
+  const ns=' xmlns:a="'+nsA+'" xmlns:r="'+rel+'" xmlns:p="'+nsP+'"';
+  const files={},relations=entries=>xml+'<Relationships xmlns="'+pkg+'">'+entries.map(([id,type,target])=>'<Relationship Id="'+id+'" Type="'+rel+'/'+type+'" Target="'+target+'"/>').join('')+'</Relationships>';
+  files['_rels/.rels']=relations([['rId1','officeDocument','ppt/presentation.xml']]);
+  files['ppt/presentation.xml']=xml+'<p:presentation'+ns+'><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst><p:sldIdLst>'+slides.map((_,i)=>'<p:sldId id="'+(256+i)+'" r:id="rId'+(i+2)+'"/>').join('')+'</p:sldIdLst><p:sldSz cx="'+N(1280)+'" cy="'+N(720)+'" type="screen16x9"/><p:notesSz cx="6858000" cy="9144000"/></p:presentation>';
+  files['ppt/_rels/presentation.xml.rels']=relations([['rId1','slideMaster','slideMasters/slideMaster1.xml'],...slides.map((_,i)=>['rId'+(i+2),'slide','slides/slide'+(i+1)+'.xml'])]);
+  const map='<p:clrMap accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" bg1="lt1" bg2="lt2" folHlink="folHlink" hlink="hlink" tx1="dk1" tx2="dk2"/>';
+  files['ppt/slideMasters/slideMaster1.xml']=xml+'<p:sldMaster'+ns+'><p:cSld name="Centinela"><p:spTree>'+group+'</p:spTree></p:cSld>'+map+'<p:sldLayoutIdLst><p:sldLayoutId id="2147483649" r:id="rId1"/></p:sldLayoutIdLst><p:txStyles><p:titleStyle/><p:bodyStyle/><p:otherStyle/></p:txStyles></p:sldMaster>';
+  files['ppt/slideMasters/_rels/slideMaster1.xml.rels']=relations([['rId1','slideLayout','../slideLayouts/slideLayout1.xml'],['rId2','theme','../theme/theme1.xml']]);
+  files['ppt/slideLayouts/slideLayout1.xml']=xml+'<p:sldLayout'+ns+' type="blank" preserve="1"><p:cSld name="En blanco"><p:spTree>'+group+'</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sldLayout>';
+  files['ppt/slideLayouts/_rels/slideLayout1.xml.rels']=relations([['rId1','slideMaster','../slideMasters/slideMaster1.xml']]);
+  const themePairs=[['dk1','203643'],['lt1','FFFFFF'],['dk2','142938'],['lt2','F0F4F5'],['accent1','217D61'],['accent2','B99A58'],['accent3','AD3834'],['accent4','C18432'],['accent5','8899A2'],['accent6','5E737E'],['hlink','217D61'],['folHlink','5E737E']];
+  const font='<a:latin typeface="Arial"/><a:ea typeface=""/><a:cs typeface=""/>';
+  const solids=Array.from({length:3},()=>'<a:solidFill><a:schemeClr val="phClr"/></a:solidFill>').join('');
+  files['ppt/theme/theme1.xml']=xml+'<a:theme xmlns:a="'+nsA+'" name="Centinela"><a:themeElements><a:clrScheme name="Centinela">'+themePairs.map(([k,v])=>'<a:'+k+'><a:srgbClr val="'+v+'"/></a:'+k+'>').join('')+'</a:clrScheme><a:fontScheme name="Arial"><a:majorFont>'+font+'</a:majorFont><a:minorFont>'+font+'</a:minorFont></a:fontScheme><a:fmtScheme name="Centinela"><a:fillStyleLst>'+solids+'</a:fillStyleLst><a:lnStyleLst>'+[6350,12700,19050].map(w=>'<a:ln w="'+w+'"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:prstDash val="solid"/></a:ln>').join('')+'</a:lnStyleLst><a:effectStyleLst>'+Array.from({length:3},()=>'<a:effectStyle><a:effectLst/></a:effectStyle>').join('')+'</a:effectStyleLst><a:bgFillStyleLst>'+solids+'</a:bgFillStyleLst></a:fmtScheme></a:themeElements></a:theme>';
+  let media=0;
+  slides.forEach((s,i)=>{const entries=[['rId1','slideLayout','../slideLayouts/slideLayout1.xml']];const shapes=s.shapes.map((a,j)=>{const id=j+2;
+   if(a.kind==='image'){const ext=a.ext==='png'?'png':'jpeg',name='image'+(++media)+'.'+ext;files['ppt/media/'+name]=a.bytes instanceof Uint8Array?a.bytes:imageDimensions(a.data).bytes;const rid='rId'+(entries.length+1);entries.push([rid,'image','../media/'+name]);return '<p:pic><p:nvPicPr><p:cNvPr id="'+id+'" name="Evidencia '+id+'"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="'+rid+'"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>'+tr(a)+'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>'}
+   const isText=a.kind==='text',props='<p:nvSpPr><p:cNvPr id="'+id+'" name="'+(isText?'Texto ':'Elemento ')+id+'"/><p:cNvSpPr'+(isText?' txBox="1"':'')+'/><p:nvPr/></p:nvSpPr><p:spPr>'+tr(a)+'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>'+(isText?'<a:noFill/>':fill(a.fill))+'<a:ln><a:noFill/></a:ln></p:spPr>';
+   let body='';if(isText){const sz=Math.round(a.size*75);body='<p:txBody><a:bodyPr wrap="none" lIns="0" tIns="0" rIns="0" bIns="0" anchor="t"/><a:lstStyle/>'+a.lines.map(l=>'<a:p><a:pPr><a:lnSpc><a:spcPct val="100000"/></a:lnSpc><a:spcAft><a:spcPts val="0"/></a:spcAft></a:pPr><a:r><a:rPr lang="es-MX" sz="'+sz+'" b="'+(a.bold?'1':'0')+'">'+fill(a.color)+'<a:latin typeface="Arial"/></a:rPr><a:t>'+x(l)+'</a:t></a:r><a:endParaRPr lang="es-MX" sz="'+sz+'"/></a:p>').join('')+'</p:txBody>'}
+   return '<p:sp>'+props+body+'</p:sp>'
+  }).join('');
+   files['ppt/slides/slide'+(i+1)+'.xml']=xml+'<p:sld'+ns+'><p:cSld name="'+x(s.title)+'"><p:spTree>'+group+shapes+'</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>';
+   files['ppt/slides/_rels/slide'+(i+1)+'.xml.rels']=relations(entries);
+  });
+  const override=(part,type)=>'<Override PartName="/'+part+'" ContentType="application/vnd.openxmlformats-officedocument.'+type+'+xml"/>';
+  files['[Content_Types].xml']=xml+'<Types xmlns="'+ct+'"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/>'+override('ppt/presentation.xml','presentationml.presentation.main')+override('ppt/slideMasters/slideMaster1.xml','presentationml.slideMaster')+override('ppt/slideLayouts/slideLayout1.xml','presentationml.slideLayout')+override('ppt/theme/theme1.xml','theme')+slides.map((_,i)=>override('ppt/slides/slide'+(i+1)+'.xml','presentationml.slide')).join('')+'</Types>';
+  return zip(files)
+ };
+ // v27: printable handover from the immutable notice, not an unsubmitted draft.
+ globalThis.generateShiftHandoverPDF=async function(n,options={}){
+  if(!n||n.type!=='Entrega de turno')throw Error('Entrega no disponible.');
+  const {PDFDocument,StandardFonts,rgb}=PDFLib,doc=await PDFDocument.create(),f=await doc.embedFont(StandardFonts.Helvetica),b=await doc.embedFont(StandardFonts.HelveticaBold),W=612,H=792,M=36,I=W-2*M;
+  const navy=rgb(.08,.16,.22),gold=rgb(.72,.55,.25),ink=rgb(.12,.19,.23),muted=rgb(.32,.39,.43),white=rgb(1,1,1),line=rgb(.83,.87,.89);
+  let page,y,logo;try{logo=await doc.embedPng(options.logoBytes||await(await fetch('/assets/sierra-madre.png',{cache:'force-cache'})).arrayBuffer())}catch{}
+  const clean=v=>String(v??'').normalize('NFC').replace(/[\u2010-\u2015]/g,'-').replace(/\u2026/g,'...').replace(/[^\x20-\x7e\xa0-\xff\n]/g,' ');
+  const write=(v,x,yy,size=10,font=f,color=ink)=>page.drawText(clean(v),{x,y:yy,size,font,color});
+  function wrap(value,w,size=10){const lines=[];for(const p of clean(value).split('\n')){let cur='';for(let word of p.split(/\s+/)){if(!word)continue;if(cur&&f.widthOfTextAtSize(cur+' '+word,size)>w){lines.push(cur);cur=''}if(cur){cur+=' '+word;continue}for(const c of word){if(f.widthOfTextAtSize(cur+c,size)>w){lines.push(cur);cur=''}cur+=c}}lines.push(cur)}return lines}
+  function newPage(){page=doc.addPage([W,H]);page.drawRectangle({x:0,y:H-66,width:W,height:66,color:navy});page.drawRectangle({x:0,y:H-68,width:W,height:2,color:gold});write('CENTINELA / SIERRA MADRE',M,H-27,14,b,white);write('SEGURIDAD INDUSTRIAL · CONTINUIDAD OPERATIVA',M,H-43,8,f,white);if(logo){page.drawRectangle({x:W-M-105,y:H-55,width:105,height:44,color:white});const r=Math.min(95/logo.width,34/logo.height);page.drawImage(logo,{x:W-M-52.5-logo.width*r/2,y:H-33-logo.height*r/2,width:logo.width*r,height:logo.height*r})}write('Entrega y recepción de turno',M,H-103,21,b,navy);y=H-128}
+  function para(v){for(const l of wrap(v,I,10)){if(y<52)newPage();write(l,M,y,10);y-=14}y-=6}
+  doc.setTitle('Centinela | Entrega de turno');doc.setAuthor('Sierra Madre | Seguridad Industrial');newPage();
+  para('De: '+(n.fromName||'No informado'));para('Para: '+(n.toName||'No informado'));para('Envío: '+String(n.created||'').slice(0,19).replace('T',' ')+' UTC');para('Folio: '+String(n.id||'Sin folio'));para('Prioridad: '+(n.severity==='urgent'?'Urgente':'Normal'));para(n.read?'Recepción confirmada por el destinatario (lectura).':'Recepción pendiente de confirmación.');
+  if(y<80)newPage();page.drawLine({start:{x:M,y},end:{x:W-M,y},color:line,thickness:1});y-=15;
+  para(n.text);para('La confirmación de lectura no constituye autorización para ejecutar trabajos de riesgo.');
+  const pages=doc.getPages();pages.forEach((p,i)=>{page=p;page.drawLine({start:{x:M,y:34},end:{x:W-M,y:34},color:line,thickness:.7});write('USO INTERNO · ENTREGA DE TURNO',M,22,8,f,muted);const label='Página '+(i+1)+' de '+pages.length;write(label,W-M-f.widthOfTextAtSize(label,8),22,8,f,muted)});
+  return doc.save()
  };
 })();

@@ -509,8 +509,8 @@
       +'<div class="v25-week-quick" id="v25WeekQuick" hidden><button type="button" class="secondary" id="v25ThisWeek">Semana actual</button><button type="button" class="secondary" id="v25LastWeek">Semana anterior</button></div>'
       +'<label class="v25-check"><input type="checkbox" id="v25IncludeDetails" checked> Incluir detalle de compromisos abiertos (todas las páginas necesarias)</label>'
       +'<label class="v25-check"><input type="checkbox" id="v25Compare" checked> Comparar formatos finalizados del periodo anterior</label>'
-      +'<div id="v25ReportPreview" class="v25-report-preview" aria-label="Vista previa del reporte"></div><p id="v25ReportStatus" class="v22-desc" role="status"></p>'
-      +'<div class="v25-report-footer"><button type="button" class="primary" id="v25ExportPdf">Descargar PDF carta</button><button type="button" class="secondary" id="v25ExportExcel">Descargar Excel (.xlsx)</button></div>';
+      +'<label class="v25-check"><input type="checkbox" id="v28IncludeEvidence"> Incluir hasta seis fotografías disponibles (solo presentación PowerPoint)</label><div id="v25ReportPreview" class="v25-report-preview" aria-label="Vista previa del reporte"></div><p id="v25ReportStatus" class="v22-desc" role="status"></p>'
+      +'<div class="v25-report-footer"><button type="button" class="primary" id="v25ExportPdf">Descargar PDF carta</button><button type="button" class="secondary" id="v25ExportExcel">Descargar Excel (.xlsx)</button><button type="button" class="secondary" id="v28OpenPresentation">Ver presentación ↗</button></div>';
     reportDialog.append(reportForm);
     const reportKind=by('v25ReportKind'),reportMonth=by('v25ReportMonth'),reportWeek=by('v25ReportWeek'),reportPreview=by('v25ReportPreview'),reportStatus=by('v25ReportStatus'),exportPdf=by('v25ExportPdf'),exportExcel=by('v25ExportExcel');
     let reportBusy=false;
@@ -525,7 +525,7 @@
       return buildExecutiveReport(source,visibleOps(source),prev,by('v25IncludeDetails').checked);
     }
     const availableReport=p=>p&&[p.model.reportState,p.model.actionState,p.model.programState,p.model.opsState].some(s=>s==='ready'||s==='partial');
-    function setReportButtons(payload){exportPdf.disabled=reportBusy||!availableReport(payload);exportExcel.disabled=reportBusy||!availableReport(payload)}
+    function setReportButtons(payload){exportPdf.disabled=reportBusy||!availableReport(payload);exportExcel.disabled=reportBusy||!availableReport(payload);by('v28OpenPresentation').disabled=reportBusy||!availableReport(payload)||typeof window.SMExecutiveSlides!=='function'}
     function drawReportPreview(){
       if(!reportDialog.open)return;
       const weekly=reportKind.value==='weekly';by('v25MonthField').hidden=weekly;by('v25WeekField').hidden=!weekly;by('v25WeekQuick').hidden=!weekly;
@@ -544,7 +544,7 @@
     }
     function openReportDialog(){
       if(!showDialog(reportDialog))return;
-      reportKind.value='monthly';reportMonth.value=by('period').value||reportToday().slice(0,7);reportWeek.value=reportToday();by('v25IncludeDetails').checked=true;by('v25Compare').checked=true;reportStatus.textContent='';drawReportPreview();
+      reportKind.value='monthly';reportMonth.value=by('period').value||reportToday().slice(0,7);reportWeek.value=reportToday();by('v25IncludeDetails').checked=true;by('v25Compare').checked=true;by('v28IncludeEvidence').checked=false;reportStatus.textContent='';drawReportPreview();
     }
     reportForm.addEventListener('change',drawReportPreview);
     by('v25ThisWeek').addEventListener('click',()=>{reportWeek.value=reportToday();drawReportPreview()});
@@ -566,11 +566,119 @@
     }
     exportPdf.addEventListener('click',()=>exportExecutive('pdf'));exportExcel.addEventListener('click',()=>exportExecutive('xlsx'));
     reportDialog.addEventListener('close',()=>{reportPreview.replaceChildren();reportStatus.textContent=''});
+    // v26 · Centro de mando: agregación exacta sobre fuentes ya consultadas.
+    ui.v26=true;
+    function commandCenter(source,ops,dimension='department'){
+      if(!source)return null;
+      const m=summarizeExecutive(source,ops),map=new Map();
+      const get=name=>{const label=String(name|| (dimension==='department'?'Sin departamento asignado':'Sin responsable')).trim()||'Sin asignar',key=normalize(label);if(!map.has(key))map.set(key,{key,label,registered:0,done:0,draft:0,goal:0,credit:0,executed:0,open:0,overdue:0,critical:0,formats:[],actions:[]});return map.get(key)};
+      if(m.reportState==='ready')for(const r of source.reportRows||[]){const g=get(dimension==='department'?r.department:r.supervisor);g.registered++;if(r.status==='Finalizado')g.done++;if(r.status==='Borrador')g.draft++;g.formats.push(r)}
+      if(m.actionState==='ready')for(const a of source.actionRows||[]){const g=get(dimension==='department'?a.department:a.owner),open=!['cerrado','cancelado'].includes(normalize(a.status)),day=validDay(a.due);g.actions.push(a);if(open){g.open++;if(day&&day<m.today)g.overdue++;if(['critica','critico','4'].includes(priority(a.priority)))g.critical++}}
+      if(m.programState==='ready')for(const p of source.programBreakdown||[]){const g=get(dimension==='department'?p.department:p.owner);g.goal+=countNum(p.goal);g.executed+=countNum(p.executed);g.credit+=Math.min(countNum(p.goal),countNum(p.credit),countNum(p.executed))}
+      const rows=[...map.values()].map(g=>({...g,percent:g.goal?Math.round(g.credit/g.goal*100):null})).sort((a,b)=>b.overdue-a.overdue||b.critical-a.critical||b.open-a.open||a.label.localeCompare(b.label,'es'));
+      return {model:m,rows,annual:m.reportState==='ready'?source.annualByMonth||[]:[]};
+    }
+    ui.commandCenter=commandCenter;
+    const centerDialog=makeDialog('v26Center','Centro de mando','CONTROL POR ÁREA Y RESPONSABLE');
+    centerDialog.classList.add('v26-wide');
+    const centerBody=document.createElement('div');centerBody.className='v26-center-body';
+    centerBody.innerHTML='<p class="v22-desc">Analiza los resultados y abre el formato o compromiso original. El mes, la cuenta y el supervisor se toman del tablero. No se generan nuevas consultas.</p><div class="v25-report-options"><label>Agrupar por<select id="v26Dimension"><option value="department">Departamento</option><option value="supervisor">Supervisor / responsable</option></select></label><label>Buscar grupo<input id="v26GroupSearch" type="search" placeholder="Nombre del departamento o responsable"></label></div><div id="v26CenterSummary"></div><div id="v26CenterTable"></div><div id="v26CenterDrill"></div><p class="v22-desc" id="v26CenterStatus" role="status"></p>';
+    centerDialog.append(centerBody);
+    const dimension=by('v26Dimension'),groupSearch=by('v26GroupSearch'),centerSummary=by('v26CenterSummary'),centerTable=by('v26CenterTable'),centerDrill=by('v26CenterDrill'),centerStatus=by('v26CenterStatus');
+    let selectedGroup='',centerPage=0;
+    const centerData=()=>{const s=authorizedExecutive();return s?{source:s,data:commandCenter(s,visibleOps(s),dimension.value)}:null};
+    const cell=(state,value)=>state==='ready'?safeText(value):'—';
+    function drawCenter(){
+      if(!centerDialog.open)return;const result=centerData();centerDrill.replaceChildren();
+      if(!result){centerSummary.textContent='Fuentes no disponibles para esta sesión.';centerTable.replaceChildren();return}
+      const {source,data}=result,m=data.model,search=normalize(groupSearch.value),groups=data.rows.filter(g=>!search||normalize(g.label).includes(search));
+      const groupCount=groups.length;centerSummary.innerHTML='<div class="v26-head"><strong>'+safeText(source.period)+' · '+safeText(source.scopeLabel)+'</strong><small>'+safeText(m.signalTitle)+' · '+groupCount+' grupos visibles</small></div>';
+      if(data.annual.length){
+        const max=Math.max(1,...data.annual.map(a=>a.total));
+        centerSummary.innerHTML+='<div class="v26-trend"><h3>Formatos registrados y finalizados · '+safeText(source.period.slice(0,4))+'</h3><div class="v26-months">'+data.annual.map(a=>'<div title="'+safeText(a.month+': '+a.done+' finalizados de '+a.total)+'"><strong>'+a.done+'</strong><div class="v26-column"><i style="height:'+Math.round(a.total/max*100)+'%"><b style="height:'+(a.total?Math.round(a.done/a.total*100):0)+'%"></b></i></div><small>'+safeText(a.month.slice(5))+'</small></div>').join('')+'</div><small>Verde: finalizados · gris: otros estados. Meses sin registros no equivalen a ausencia de riesgo.</small></div>';
+      }else centerSummary.innerHTML+='<p class="v24-empty">Tendencia anual: '+safeText(stateText(m.reportState))+'</p>';
+      const opsState=window.SMSafetyOpsUI?.state,opsLink=navButtons().find(b=>b.dataset.view==='opsDashboard');
+      if(opsLink){
+        const available=!source.filteredScope&&opsState?.loaded&&!opsState.unavailableCollections?.length, confirmed=available?(opsState.data?.recurrences||[]).filter(r=>r.status==='Confirmada'):[];
+        const counts=new Map();for(const r of confirmed){const dep=r.departmentId?(window.SAFETY?.departmentName?.(r.departmentId)||r.departmentId):'Sin departamento asignado';counts.set(dep,(counts.get(dep)||0)+1)}
+        const ranking=[...counts].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'es')).slice(0,6);
+        centerSummary.innerHTML+='<div class="v26-trend"><h3>Reincidencias confirmadas · alcance actual</h3>'+(available?(ranking.length?ranking.map(([name,n])=>'<div class="v26-recurrence"><span>'+safeText(name)+'</span><strong>'+n+'</strong></div>').join(''):'<p class="v24-empty">No hay reincidencias confirmadas en la fuente disponible.</p>'):'<p class="v24-empty">'+(source.filteredScope?'No se atribuyen reincidencias globales al filtro seleccionado.':'Fuente de operación crítica aún no disponible o incompleta.')+'</p>')+'<button type="button" class="v24-link" data-center-ops>Consultar operación crítica y sospechas →</button><small>Solo decisiones humanas confirmadas, no coincidencias automáticas. No corresponde exclusivamente al mes seleccionado.</small></div>';
+      }
+      centerTable.innerHTML='<div class="v26-table-wrap"><table class="work-table v26-table"><thead><tr><th>Grupo</th><th>Finalizados</th><th>Borradores</th><th>Crédito / meta</th><th>Abiertas</th><th>Vencidas</th><th>Críticas abiertas</th><th>Detalle</th></tr></thead><tbody>'+groups.map(g=>'<tr><td><strong>'+safeText(g.label)+'</strong></td><td>'+cell(m.reportState,g.done)+'</td><td>'+cell(m.reportState,g.draft)+'</td><td>'+cell(m.programState,g.goal?g.credit+' / '+g.goal+' · '+g.percent+'%':'Sin meta')+'</td><td>'+cell(m.actionState,g.open)+'</td><td class="'+(g.overdue?'v26-alert':'')+'">'+cell(m.actionState,g.overdue)+'</td><td>'+cell(m.actionState,g.critical)+'</td><td><button type="button" class="secondary" data-center-group="'+safeText(g.key)+'">Ver registros</button></td></tr>').join('')+'</tbody></table></div>'+(groups.length?'':'<p class="v24-empty">No hay grupos que coincidan con el alcance y búsqueda.</p>')+'<p class="v24-source-note">La meta se acredita por responsable y actividad; grupos sin meta no se consideran incumplidos. Alertas globales no se atribuyen a un departamento sin origen verificado.</p>';
+      const chosen=groups.find(g=>g.key===selectedGroup);if(!chosen)return;
+      const formats=m.reportState==='ready'?chosen.formats.map(r=>({kind:'reports',id:r.id,folio:r.folio,label:r.typeLabel||r.group,status:r.status,date:r.date})):[],actions=m.actionState==='ready'?chosen.actions.map(a=>({kind:'actions',id:a.id,folio:a.folio,label:a.description,status:a.status,date:a.due})):[],all=[...actions,...formats];
+      const pages=Math.max(1,Math.ceil(all.length/12));centerPage=Math.min(centerPage,pages-1);
+      centerDrill.innerHTML='<h3>'+safeText(chosen.label)+' · '+all.length+' registros</h3><div class="v26-records">'+all.slice(centerPage*12,centerPage*12+12).map(r=>'<article><div><strong>'+safeText(r.folio||'Sin folio')+'</strong><small>'+safeText(r.kind==='actions'?'Acción':'Formato')+' · '+safeText(r.status||'Sin estado')+' · '+safeText(r.date||'Sin fecha')+'</small><p>'+safeText(r.label||'Sin descripción')+'</p></div>'+(r.id&&navButtons().some(b=>b.dataset.view===r.kind)?'<button type="button" class="secondary" data-center-kind="'+r.kind+'" data-center-id="'+safeText(r.id)+'">Abrir</button>':'')+'</article>').join('')+'</div>'+(pages>1?'<div class="v26-pagination"><button type="button" class="secondary" data-center-page="-1" '+(centerPage===0?'disabled':'')+'>Anterior</button><span>Página '+(centerPage+1)+' de '+pages+'</span><button type="button" class="secondary" data-center-page="1" '+(centerPage+1===pages?'disabled':'')+'>Siguiente</button></div>':'')+(!all.length?'<p class="v24-empty">No hay registros disponibles para abrir.</p>':'');
+    }
+    function openCenter(){if(!showDialog(centerDialog))return;dimension.value='department';groupSearch.value='';selectedGroup='';centerPage=0;centerStatus.textContent='';drawCenter()}
+    dimension.addEventListener('change',()=>{selectedGroup='';centerPage=0;drawCenter()});groupSearch.addEventListener('input',()=>{selectedGroup='';centerPage=0;drawCenter()});
+    centerBody.addEventListener('click',event=>{
+      if(event.target.closest('[data-center-ops]')){const target=navButtons().find(b=>b.dataset.view==='opsDashboard');if(target&&permitted(target)){hideDialog(centerDialog);openModule(target)}return}const group=event.target.closest('[data-center-group]'),page=event.target.closest('[data-center-page]'),record=event.target.closest('[data-center-kind]');
+      if(group){selectedGroup=group.dataset.centerGroup;centerPage=0;drawCenter();centerDrill.scrollIntoView?.({block:'nearest'});return}
+      if(page){centerPage=Math.max(0,centerPage+Number(page.dataset.centerPage));drawCenter();return}
+      if(!record)return;const data=centerData(),kind=record.dataset.centerKind,id=record.dataset.centerId,target=navButtons().find(b=>b.dataset.view===kind);
+      const selected=data?.data.rows.find(g=>g.key===selectedGroup),allowed=kind==='reports'?data?.data.model.reportState==='ready'&&selected?.formats.some(r=>String(r.id)===id):kind==='actions'&&data?.data.model.actionState==='ready'&&selected?.actions.some(a=>String(a.id)===id);
+      if(!allowed||!target||!permitted(target)){centerStatus.textContent='El registro ya no está disponible en el alcance actual.';return}
+      hideDialog(centerDialog);if(!openModule(target))return;try{if(kind==='reports')window.openReport?.(id);else window.openWorkspaceAction?.(id)}catch{centerStatus.textContent='No se pudo abrir el registro. Consulta el módulo original.'}
+    });
+    centerDialog.addEventListener('close',()=>{centerSummary.replaceChildren();centerTable.replaceChildren();centerDrill.replaceChildren();selectedGroup=''});
+    // v28 · presentación visual con el mismo corte autorizado de v25.
+    ui.v28=true;
+    const presentationDialog=makeDialog('v28Presentation','Presentación ejecutiva','REUNIONES DE SEGURIDAD');
+    presentationDialog.classList.add('v26-wide');
+    const presentationBody=document.createElement('div');presentationBody.className='v28-presentation-body';
+    presentationBody.innerHTML='<p id="v28PresentationInfo" class="v22-desc"></p><div id="v28Slide" class="v28-slide" role="img" aria-label="Diapositiva"></div><div class="v28-slide-controls"><button type="button" class="secondary" id="v28Prev">← Anterior</button><strong id="v28SlideCount"></strong><button type="button" class="secondary" id="v28Next">Siguiente →</button></div><div class="v25-report-footer"><button type="button" class="secondary" id="v28Back">Volver a opciones</button><button type="button" class="primary" id="v28Download">Descargar PowerPoint (.pptx)</button></div><p class="v22-desc" id="v28Status" role="status"></p>';
+    presentationDialog.append(presentationBody);
+    const slideBox=by('v28Slide'),slideCount=by('v28SlideCount'),presentationInfo=by('v28PresentationInfo'),presentationStatus=by('v28Status');
+    let slides=[],slideIndex=0,slidesContext='',presentationBusy=false;
+    function presentationContext(){return JSON.stringify([exportContext(),by('v28IncludeEvidence').checked])}
+    function buildSlides(){
+      const payload=currentReport();if(!availableReport(payload)||typeof window.SMExecutiveSlides!=='function')return null;
+      const source=authorizedExecutive({...reportSelection(),includeEvidence:by('v28IncludeEvidence').checked});if(!source)return null;
+      const groups=commandCenter(source,visibleOps(source),'department')?.rows||[];
+      const evidence=by('v28IncludeEvidence').checked&&source.reportsState==='ready'?source.evidence||[]:[];
+      const result=window.SMExecutiveSlides(payload,groups,evidence);
+      return {payload,slides:result,requestedEvidence:by('v28IncludeEvidence').checked,imageCount:result.flatMap(s=>s.shapes).filter(s=>s.kind==='image').length};
+    }
+    function clearPresentation(){slides=[];slideIndex=0;slidesContext='';slideBox.replaceChildren();presentationInfo.textContent='';presentationStatus.textContent='';slideCount.textContent=''}
+    function renderSlide(){
+      const s=slides[slideIndex];if(!s)return;slideBox.replaceChildren();slideBox.setAttribute('aria-label',s.title);
+      const ns='http://www.w3.org/2000/svg',make=(tag,attrs)=>{const el=document.createElementNS(ns,tag);Object.entries(attrs).forEach(([k,v])=>el.setAttribute(k,String(v)));return el};
+      const svg=make('svg',{viewBox:'0 0 1280 720',role:'img','aria-label':s.title});
+      for(const shape of s.shapes){
+        if(shape.kind==='rect')svg.append(make('rect',{x:shape.x,y:shape.y,width:shape.w,height:shape.h,fill:'#'+shape.fill}));
+        else if(shape.kind==='image'&&/^data:image\/(jpeg|png);base64,[A-Za-z0-9+/]+={0,2}$/.test(shape.data))svg.append(make('image',{x:shape.x,y:shape.y,width:shape.w,height:shape.h,href:shape.data}));
+        else if(shape.kind==='text'){const text=make('text',{x:shape.x,y:shape.y+shape.size*.87,fill:'#'+shape.color,'font-size':shape.size,'font-family':'Arial, sans-serif','font-weight':shape.bold?'700':'400'});shape.lines.forEach((l,i)=>{const t=make('tspan',{x:shape.x,dy:i?shape.size*1.04:0});t.textContent=l;text.append(t)});svg.append(text)}
+      }
+      slideBox.append(svg);slideCount.textContent=(slideIndex+1)+' de '+slides.length+' · '+s.title;by('v28Prev').disabled=slideIndex===0;by('v28Next').disabled=slideIndex===slides.length-1;by('v28Download').disabled=presentationBusy;
+    }
+    function openPresentation(){
+      if(!reportDialog.open)return;
+      let data;try{data=buildSlides()}catch(error){reportStatus.textContent='No se pudo preparar: '+String(error.message||error);return}
+      if(!data||!data.slides.length){reportStatus.textContent='Aún no hay datos consultables para la presentación.';return}
+      hideDialog(reportDialog);if(!showDialog(presentationDialog))return;
+      slides=data.slides;slideIndex=0;slidesContext=presentationContext();presentationStatus.textContent='';
+      presentationInfo.textContent=data.payload.first+' a '+data.payload.last+' · '+data.payload.scopeLabel+' · '+slides.length+' diapositivas'+(data.requestedEvidence?' · '+(data.imageCount?data.imageCount+' evidencias incluidas':'No se encontraron fotografías disponibles en los datos consultados'):' · Sin fotografías por defecto');
+      renderSlide();
+    }
+    function navigateSlide(delta){if(!presentationDialog.open)return;if(presentationContext()!==slidesContext||!authorizedExecutive(reportSelection())){hideDialog(presentationDialog);clearPresentation();return}slideIndex=Math.max(0,Math.min(slides.length-1,slideIndex+delta));renderSlide()}
+    by('v28Prev').addEventListener('click',()=>navigateSlide(-1));by('v28Next').addEventListener('click',()=>navigateSlide(1));
+    presentationDialog.addEventListener('keydown',e=>{if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();navigateSlide(e.key==='ArrowRight'?1:-1)}});
+    by('v28Back').addEventListener('click',()=>{hideDialog(presentationDialog);clearPresentation();if(showDialog(reportDialog))drawReportPreview()});
+    by('v28Download').addEventListener('click',()=>{
+      if(presentationBusy||!presentationDialog.open||presentationContext()!==slidesContext)return;
+      presentationBusy=true;by('v28Download').disabled=true;
+      try{const data=buildSlides();if(!data||!data.slides.length||presentationContext()!==slidesContext)throw Error('Cambió el alcance o la sesión.');const bytes=window.generateExecutivePresentation(data.slides),filename='Centinela_Presentacion_'+(data.payload.mode==='weekly'?'Semanal_':'Mensual_')+data.payload.first+'_a_'+data.payload.last+'.pptx';
+        const url=URL.createObjectURL(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.presentationml.presentation'})),a=document.createElement('a');a.href=url;a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),15000);presentationStatus.textContent='Presentación generada: '+filename+'. El texto, las barras y las figuras son editables en PowerPoint.';
+      }catch(error){presentationStatus.textContent='No se pudo generar: '+String(error.message||error)}finally{presentationBusy=false;by('v28Download').disabled=false}
+    });
+    presentationDialog.addEventListener('close',clearPresentation);
+    by('v28OpenPresentation').addEventListener('click',openPresentation);
     let executiveSignature='';
     function updateExecutive(){
       const user=window.AUTH?.user;
       if(root.hidden||!user||user.active===false||(user.role!=='admin'&&user.permissions?.dashboard!==true)){
-        if(reportDialog.open)hideDialog(reportDialog);if(reportPreview.childNodes.length)reportPreview.replaceChildren();
+        if(presentationDialog.open){hideDialog(presentationDialog);clearPresentation()}if(centerDialog.open)hideDialog(centerDialog);if(centerSummary.childNodes.length)centerSummary.replaceChildren();if(centerTable.childNodes.length)centerTable.replaceChildren();if(centerDrill.childNodes.length)centerDrill.replaceChildren();if(reportDialog.open)hideDialog(reportDialog);if(reportPreview.childNodes.length)reportPreview.replaceChildren();
         if(executive.childNodes.length)executive.replaceChildren();executiveSignature='';dashboard.dataset.v24Reports='false';if(!executive.hidden)executive.hidden=true;return;
       }
       if(dashboard.hidden)return;
@@ -578,8 +686,8 @@
       const verified=authorizedExecutive();
       const scope=verified?visibleOps(verified):{state:'loading',alerts:[]};
       const m=summarizeExecutive(verified,scope);
-      const signature=JSON.stringify([user.id,m,navButtons().map(b=>b.dataset.view)]);
-      if(signature===executiveSignature)return;executiveSignature=signature;
+      const signature=JSON.stringify([user.id,user.permissions,m,navButtons().map(b=>b.dataset.view),centerDialog.open?verified?.reportRows:null,centerDialog.open?verified?.actionRows:null,centerDialog.open?verified?.programBreakdown:null,centerDialog.open?verified?.annualByMonth:null,centerDialog.open?window.SMSafetyOpsUI?.state?.data?.recurrences?.map(r=>[r.id,r.status,r.departmentId]):null]);
+      if(signature===executiveSignature)return;executiveSignature=signature;if(centerDialog.open)drawCenter();if(presentationDialog.open&&presentationContext()!==slidesContext){hideDialog(presentationDialog);clearPresentation()}
       const readyR=m.reportState==='ready',readyA=m.actionState==='ready',readyP=m.programState==='ready';
       const dateLabel=m.period?/^\d{4}-(0[1-9]|1[0-2])$/.test(m.period)?new Intl.DateTimeFormat('es-MX',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(m.period+'-15T12:00:00Z')):m.period:'Periodo seleccionado';
       const counts=m.actionCounts;
@@ -589,7 +697,7 @@
       const groupRows=readyP?m.groups.filter(g=>g.goal||g.executed).map(g=>'<div class="v24-goal"><div><span>'+safeText(g.label)+'</span><strong>'+g.executed+' / '+(g.goal||'—')+'</strong></div><div class="v24-bar-track" role="img" aria-label="'+safeText(g.label+': '+g.credit+' acreditadas de '+g.goal)+'"><i data-tone="'+(g.goal&&g.credit>=g.goal?'green':'gold')+'" style="width:'+(g.goal?Math.round(g.credit/g.goal*100):0)+'%"></i></div><small>'+(g.goal?g.credit+' acreditadas · '+Math.max(0,g.goal-g.credit)+' pendientes':'Sin meta asignada')+'</small></div>').join(''):'';
       const deadlineRows=readyA?(m.deadlines.length?'<div class="v24-deadline-list">'+m.deadlines.map(d=>'<article class="v24-deadline" data-tone="'+(d.bucket==='overdue'?'red':'amber')+'"><div><strong>'+safeText(d.folio||'Sin folio')+'</strong><span>'+safeText(d.description||'Acción de seguridad')+'</span><small>'+safeText(d.owner||'Sin responsable')+'</small></div><div><span class="v24-due">'+safeText(d.due)+'</span><small>'+(d.bucket==='overdue'?'Vencida':d.due===m.today?'Vence hoy':'Próxima')+'</small></div></article>').join('')+'</div>':'<p class="v24-empty">No se encontraron compromisos vencidos ni por vencer en los próximos 7 días.</p>'):'<p class="v24-empty">'+stateText(m.actionState)+'</p>';
       const alertNote=m.opsState==='ready'||m.opsState==='partial'?m.criticalAlerts+' críticas · '+m.highAlerts+' altas'+(m.opsState==='partial'?' · Consulta parcial':''):stateText(m.opsState);
-      executive.innerHTML='<div class="v24-masthead"><div><span class="eyebrow">SEGURIDAD INDUSTRIAL · CENTINELA</span><h2 id="v24ExecutiveTitle">Tablero ejecutivo</h2><p>'+safeText(dateLabel)+' · '+(m.filteredScope?'Alcance filtrado':'Alcance autorizado')+'</p></div><div class="v25-mast-actions"><span class="v24-local">Datos existentes · sin consultas adicionales</span><button type="button" class="primary v25-report-open" id="v25ReportOpen">Reportes ejecutivos ↧</button></div></div>'
+      executive.innerHTML='<div class="v24-masthead"><div><span class="eyebrow">SEGURIDAD INDUSTRIAL · CENTINELA</span><h2 id="v24ExecutiveTitle">Tablero ejecutivo</h2><p>'+safeText(dateLabel)+' · '+(m.filteredScope?'Alcance filtrado':'Alcance autorizado')+'</p></div><div class="v25-mast-actions"><span class="v24-local">Datos existentes · sin consultas adicionales</span><button type="button" class="secondary v25-report-open" id="v26CenterOpen">Centro de mando ↗</button>'+((user.role==='admin'||user.permissions?.notices===true)&&navButtons().some(b=>b.dataset.view==='notices')?'<button type="button" class="secondary v25-report-open" id="v27ShiftOpen">Entregas de turno ↗</button>':'')+'<button type="button" class="primary v25-report-open" id="v25ReportOpen">Reportes y presentaciones ↧</button></div></div>'
         +'<div class="v24-signal" data-tone="'+m.signal+'"><span class="v24-signal-dot" aria-hidden="true"></span><div><span class="v24-eyebrow">SEMÁFORO DE SEGUIMIENTO</span><strong>'+safeText(m.signalTitle)+'</strong><p>'+safeText(m.signalDetail+signalHint)+' No sustituye una evaluación de seguridad en campo.</p></div></div>'
         +'<div class="v24-metrics">'
         +metric('Cumplimiento preventivo',readyP?(m.percent===null?'Sin meta':m.percent+'%'):'—',readyP?(m.goal?m.credit+' de '+m.goal+' actividades acreditadas':'Sin programa asignado'):stateText(m.programState),m.percent!==null&&m.percent>=100?'green':'gold','program','Ver programa')
@@ -602,14 +710,14 @@
         +'<p class="v24-source-note">Corte de plazos: '+safeText(m.today)+' (México). La operación crítica corresponde al conjunto autorizado actualmente, no al mes mostrado. Una alerta leída puede seguir abierta. Los indicadores no suman alertas y acciones como si fueran eventos distintos.</p>';
       dashboard.dataset.v24Reports=String(readyR&&navButtons().some(b=>b.dataset.view==='reports'));
     }
-    executive.addEventListener('click',event=>{if(event.target.closest('#v25ReportOpen')){openReportDialog();return}const link=event.target.closest('[data-exec-module]');if(!link)return;const target=navButtons().find(b=>b.dataset.view===link.dataset.execModule);if(target)openModule(target)});
+    executive.addEventListener('click',event=>{if(event.target.closest('#v27ShiftOpen')){const target=navButtons().find(b=>b.dataset.view==='notices');if(target&&openModule(target))by('v27ShiftTab')?.click();return}if(event.target.closest('#v26CenterOpen')){openCenter();return}if(event.target.closest('#v25ReportOpen')){openReportDialog();return}const link=event.target.closest('[data-exec-module]');if(!link)return;const target=navButtons().find(b=>b.dataset.view===link.dataset.execModule);if(target)openModule(target)});
     window.addEventListener('sm:executive',updateExecutive);
     updateGroups();updateNotices();decorateActions();updateExecutive();
     let scheduled=false;
-    const refresh=()=>{if(scheduled)return;scheduled=true;queueMicrotask(()=>{scheduled=false;updateGroups();updateNotices();decorateActions();updateExecutive();if(root.hidden){if(reportDialog.open)hideDialog(reportDialog);if(reportPreview.childNodes.length)reportPreview.replaceChildren();if(quickDialog.open)hideDialog(quickDialog);if(quickBody.childNodes.length)quickBody.replaceChildren();setMore(false);if(searchDialog.open)hideDialog(searchDialog);if(prefsDialog.open)hideDialog(prefsDialog);query.value='';if(results.childNodes.length)results.replaceChildren();if(!quota.hidden)quota.hidden=true}})};
+    const refresh=()=>{if(scheduled)return;scheduled=true;queueMicrotask(()=>{scheduled=false;updateGroups();updateNotices();decorateActions();updateExecutive();if(root.hidden){if(presentationDialog.open){hideDialog(presentationDialog);clearPresentation()}if(centerDialog.open)hideDialog(centerDialog);if(centerSummary.childNodes.length)centerSummary.replaceChildren();if(centerTable.childNodes.length)centerTable.replaceChildren();if(centerDrill.childNodes.length)centerDrill.replaceChildren();if(reportDialog.open)hideDialog(reportDialog);if(reportPreview.childNodes.length)reportPreview.replaceChildren();if(quickDialog.open)hideDialog(quickDialog);if(quickBody.childNodes.length)quickBody.replaceChildren();setMore(false);if(searchDialog.open)hideDialog(searchDialog);if(prefsDialog.open)hideDialog(prefsDialog);query.value='';if(results.childNodes.length)results.replaceChildren();if(!quota.hidden)quota.hidden=true}})};
     const observer=new MutationObserver(mutations=>{if(mutations.some(m=>!m.target.closest?.('.session-timer')))refresh()});
     observer.observe(root,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden','class']});
-    window.addEventListener('sm:auth',()=>{if(reportDialog.open)hideDialog(reportDialog);reportPreview.replaceChildren();reportStatus.textContent='';executiveSignature='';executive.replaceChildren();dashboard.dataset.v24Reports='false';lastActive=null;if(quickDialog.open)hideDialog(quickDialog);if(quickBody.childNodes.length)quickBody.replaceChildren();setMore(false);if(searchDialog.open)hideDialog(searchDialog);if(prefsDialog.open)hideDialog(prefsDialog);if(!quota.hidden)quota.hidden=true;query.value='';if(results.childNodes.length)results.replaceChildren();refresh()});
+    window.addEventListener('sm:auth',()=>{if(presentationDialog.open)hideDialog(presentationDialog);clearPresentation();if(centerDialog.open)hideDialog(centerDialog);centerSummary.replaceChildren();centerTable.replaceChildren();centerDrill.replaceChildren();if(reportDialog.open)hideDialog(reportDialog);reportPreview.replaceChildren();reportStatus.textContent='';executiveSignature='';executive.replaceChildren();dashboard.dataset.v24Reports='false';lastActive=null;if(quickDialog.open)hideDialog(quickDialog);if(quickBody.childNodes.length)quickBody.replaceChildren();setMore(false);if(searchDialog.open)hideDialog(searchDialog);if(prefsDialog.open)hideDialog(prefsDialog);if(!quota.hidden)quota.hidden=true;query.value='';if(results.childNodes.length)results.replaceChildren();refresh()});
     window.addEventListener('sm:live',refresh);
   });
 })();
