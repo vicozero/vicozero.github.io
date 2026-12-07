@@ -403,3 +403,39 @@ dialog .editor-footer,dialog .dialog-footer{position:sticky;bottom:0;z-index:7;b
   #editor .editor-footer button{flex:1 1 120px;min-height:44px}
   #appRoot .advanced-table-wrap,#appRoot .work-table-wrap,#appRoot .matrix-table-wrap{overflow-x:auto}
 }
+
+/* CENTINELA v23 · accesos personales y encabezado compacto. */
+#appRoot #v23MoreButton{display:none}
+#appRoot [data-ui-action="save"],dialog [data-ui-action="save"]{color:#fff;background:#806024;border:1px solid #806024}
+.v23-search-bar{display:grid;grid-template-columns:minmax(0,1fr) minmax(126px,168px);align-items:center;gap:8px}
+.v23-search-bar .v22-search-box{width:100%;min-width:0;margin:0}
+.v23-search-mode{min-width:0;width:100%;min-height:44px;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:8px;font-size:var(--v22-small)}
+.v23-quick-body{display:grid;gap:16px;padding:4px 0 12px}
+.v23-quick-section{min-width:0;padding-top:12px;border-top:1px solid var(--line)}
+.v23-quick-section h3{font-size:var(--v22-font);color:var(--ink);margin:0 0 10px}
+.v23-quick-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:7px}
+.v23-quick-row{display:flex;gap:5px;min-width:0}
+.v23-quick-launch,.v23-star{display:flex;align-items:center;min-height:44px;background:var(--surface-soft);color:var(--ink);border:1px solid var(--line);border-radius:10px;font-size:var(--v22-small);cursor:pointer}
+.v23-quick-launch{flex:1;min-width:0;gap:8px;text-align:left;padding:10px;overflow-wrap:anywhere}
+.v23-quick-launch svg{flex:0 0 18px;color:var(--accent-text)}
+.v23-star{flex:0 0 44px;justify-content:center;padding:8px}
+.v23-star[aria-pressed="true"] svg{fill:#d0a34f;stroke:#ad843b}
+.v23-quick-launch:hover,.v23-star:hover{border-color:var(--gold)}
+@media(max-width:800px){
+  #appRoot header{display:grid;grid-template-columns:44px minmax(0,1fr);grid-template-rows:auto auto;align-items:center;gap:5px 8px;padding:6px 10px;min-height:0}
+  #appRoot header #menuToggle{grid-column:1;grid-row:1;min-width:44px;min-height:44px;align-self:start;margin:0}
+  #appRoot header > div:not(.header-tools){grid-column:2;grid-row:1;min-width:0;white-space:normal;overflow-wrap:anywhere;margin:0}
+  #appRoot header .header-tools{grid-row:2;grid-column:1/-1;display:flex;align-items:center;justify-content:flex-start;width:100%;margin:0;gap:5px}
+  #appRoot header .header-tools #v23MoreButton{display:inline-flex}
+  #appRoot header .header-tools:not(.v23-expanded) > :not(#v22SearchButton):not(#v22PrefsButton):not(#v23QuickButton):not(#v23MoreButton):not(#noticeBell):not(.session-timer){display:none!important}
+  #appRoot header .header-tools .v22-tool{justify-content:center;font-size:0;min-width:44px;width:44px;min-height:44px;padding:8px;gap:0}
+  #appRoot header .header-tools .v22-tool svg{width:20px;height:20px}
+  #appRoot header .header-tools #noticeBell{min-width:44px;min-height:44px;padding:6px 8px;margin:0}
+  #appRoot header .header-tools .session-timer{order:1;flex:0 0 auto;min-width:0}
+  #appRoot header .header-tools .session-text{display:none}
+  #appRoot header .header-tools .session-clock{min-width:58px}
+  #appRoot header .header-tools.v23-expanded > :not(#v22SearchButton):not(#v22PrefsButton):not(#v23QuickButton):not(#v23MoreButton):not(#noticeBell):not(.session-timer):not(.sync){order:2;min-height:44px}
+  #appRoot header .header-tools.v23-expanded .sync:not([hidden]),#appRoot header .header-tools:not(.v23-expanded) .sync.error:not([hidden]){display:block!important;order:3;flex:1 1 100%;width:auto;font-size:11px}
+  .v23-search-bar{grid-template-columns:minmax(0,1fr)}
+  .v23-quick-grid{grid-template-columns:minmax(0,1fr)}
+}
