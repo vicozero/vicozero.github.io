@@ -112,6 +112,16 @@ assert(member.by('editor').open);
 await until(()=>member.by('editor').textContent.includes('Observaciones de seguridad'));
 assert(member.by('editor').textContent.includes('Completa los detalles'));
 
+// v27: entrega a un destinatario explícito, lectura por el receptor, historial.
+owner=await makeWindow({workspace:member.workspace()});w=owner.w;by=owner.by;await until(()=>!by('appRoot').hidden);
+w.document.querySelector('[data-view="notices"]').click();by('v27ShiftNew').click();assert(by('v27ShiftDialog').open);const sf=by('v27ShiftForm');assert.equal(sf.elements.recipient.value,'');fill(w,sf,'date','2026-11-16');fill(w,sf,'area','Taller QA');fill(w,sf,'recipient','ana');fill(w,sf,'hazards','Hallazgo de prueba');fill(w,sf,'commitments','Revisar con responsable');sf.dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));
+await until(()=>!by('v27ShiftDialog').open&&owner.workspace().notices.some(n=>n.type==='Entrega de turno'));
+const handover=owner.workspace().notices.find(n=>n.type==='Entrega de turno');assert.equal(handover.toAccountId,'ana');assert(handover.text.includes('Hallazgo de prueba'));await until(()=>by('noticeList').textContent.includes('Recepción pendiente'));
+assert(!by('noticeList').querySelector('[data-read-notice="'+handover.id+'"]'));
+member=await makeWindow({userId:'ana',workspace:owner.workspace()});m=member.w;await until(()=>member.by('noticeList').textContent.includes('Hallazgo de prueba'));member.by('v27ShiftTab').click();assert(member.by('noticeList').textContent.includes('Confirmar recepción (lectura)'));assert(member.by('v27ShiftNew').hidden,'la cuenta no tiene permiso de enviar');
+m.document.querySelector('[data-read-notice="'+handover.id+'"]').click();await until(()=>member.by('noticeList').textContent.includes('Recepción confirmada (lectura)'));
+owner=await makeWindow({workspace:member.workspace()});w=owner.w;by=owner.by;await until(()=>!by('appRoot').hidden);by('v27ShiftTab').click();await until(()=>by('noticeList').textContent.includes('Recepción confirmada (lectura)'));
+console.log('Centinela v27: entrega estructurada, destinatario explícito, envío persistido, recepción por destinatario, historial y bloqueo de envío sin permiso: OK');
 const unauthorized=await makeWindow({workspace:{...seed(),users:[]}});
 await until(()=>unauthorized.w.document.querySelector('.access-card').textContent.includes('Ingresa con tu correo y contraseña'));
 assert.equal(unauthorized.by('appRoot').hidden,true);
