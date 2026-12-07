@@ -7,6 +7,9 @@ const dom=new JSDOM(fs.readFileSync('index.html','utf8'),{url:'https://vicozero.
 w.HTMLDialogElement.prototype.showModal=function(){this.setAttribute('open','')};
 w.HTMLDialogElement.prototype.close=function(){this.removeAttribute('open');this.dispatchEvent(new w.Event('close'))};
 w.TextEncoder=TextEncoder;
+const downloads=[],objects=new Map();
+w.Blob=Blob;w.URL.createObjectURL=blob=>{const url='blob:qa-'+objects.size;objects.set(url,blob);return url};w.URL.revokeObjectURL=()=>{};
+w.HTMLAnchorElement.prototype.click=function(){downloads.push({name:this.download,blob:objects.get(this.href)})};
 w.eval(fs.readFileSync('assets/pdf-lib.min.js','utf8'));
 w.AUTH={user:{id:'admin',name:'Admin QA',role:'admin',active:true,permissions:{}}};w.SM_SCOPE_ACCOUNT='';
 const dep={id:'mina',name:'Mina'},deps=[dep],plan={id:'p1',period:'2026-12',person:'QA Uno',assignedAccountId:'qa1',departmentId:'mina',kpi:'2',targets:{inspection:2,unsafe:1},idsCriticalTarget:2,idsWeights:{inspection:2,unsafe:1,critical:1},tareo:{'2026-12-01':'Día laborado'},revision:3};
@@ -44,6 +47,10 @@ click('[data-v40-launch="flash"]');const cls=by('v40FlashClass');cls.value='Casi
 const model=M.reportModel(sources,'2026-12'),sheets=M.sheets(model);assert.equal(sheets.length,6);assert.equal(sheets[1].rows[1][0],'QA Uno');
 fs.mkdirSync('.qa',{recursive:true});const pdf=await M.exportPDF(model);fs.writeFileSync('.qa/v40-management.pdf',pdf);const parsed=await PDFLib.PDFDocument.load(Buffer.from(pdf));assert(parsed.getPageCount()>0);assert.deepEqual(parsed.getPage(0).getSize(),{width:612,height:792});
 const xlsx=w.generateManagementWorkbook(sheets);fs.writeFileSync('.qa/v40-management.xlsx',xlsx);assert.equal(Buffer.from(xlsx).subarray(0,2).toString(),'PK');
-click('[data-v40-launch="reports"]');w.AUTH.user={id:'member',role:'supervisor',active:true,permissions:{dashboard:true}};w.dispatchEvent(new w.Event('sm:auth'));assert(!by('v40Dialog').open);assert(d.querySelector('[data-v40-controls]').hidden);
+click('[data-v40-launch="reports"]');
+click('[data-v40-export="pdf"]');for(let i=0;i<100&&!downloads.some(d=>d.name.endsWith('.pdf'));i++)await new Promise(r=>setTimeout(r,10));
+assert.equal(Buffer.from(await downloads.find(d=>d.name.endsWith('.pdf')).blob.arrayBuffer()).subarray(0,5).toString(),'%PDF-');
+click('[data-v40-export="xlsx"]');await settle();assert.equal(Buffer.from(await downloads.find(d=>d.name.endsWith('.xlsx')).blob.arrayBuffer()).subarray(0,2).toString(),'PK');
+w.AUTH.user={id:'member',role:'supervisor',active:true,permissions:{dashboard:true}};w.dispatchEvent(new w.Event('sm:auth'));assert(!by('v40Dialog').open);assert(d.querySelector('[data-v40-controls]').hidden);
 w.AUTH.user.active=false;w.dispatchEvent(new w.Event('sm:auth'));assert(by('v40Management').hidden);
 dom.window.close();console.log('v34–v40: IDS ponderado, identidad y fuentes, tareo, permisos, ubicación, Flash, PDF carta y XLSX: OK');
