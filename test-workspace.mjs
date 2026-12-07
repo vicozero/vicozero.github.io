@@ -37,3 +37,12 @@ fs.writeFileSync('.qa/v25-report.xlsx',workbook);fs.writeFileSync('.qa/v25-weekl
 const denied={...p,model:{...m,reportState:'denied',actionState:'denied',programState:'denied',opsState:'filtered'},daily:[],activities:[],commitments:[],commitmentCount:0,comparison:null};
 assert((await savePDF('v25-denied',denied))>=2);
 console.log('Centinela v25: PDF carta, detalle paginado, semana transmensual, fuentes denegadas, Excel OOXML con valores editables y texto no ejecutable: OK');
+// v27 / v28: generated handover and slides (only QA fixtures).
+const handover={id:'QA-ENTREGA-1',type:'Entrega de turno',created:'2026-11-15T20:00:00Z',fromName:'Supervisor saliente QA',toName:'Supervisor receptor QA',read:false,severity:'urgent',text:'CENTINELA | ENTREGA DE TURNO\n\nFecha: 2026-11-15\nGuardia saliente: Día\nÁrea: Taller de ejemplo\n\nCondiciones inseguras / hallazgos:\n'+('Observación QA con texto de seguimiento. '.repeat(80))+'\n\nCompromisos: Revisar con el responsable.'};
+const shiftPdf=await generateShiftHandoverPDF(handover,{logoBytes});const shiftDoc=await PDFLib.PDFDocument.load(shiftPdf);assert(shiftDoc.getPageCount()>=2);for(const page of shiftDoc.getPages())assert.deepEqual(page.getSize(),{width:612,height:792});fs.writeFileSync('.qa/v27-shift.pdf',shiftPdf);
+const groups=[{label:'Mantenimiento Mecánico',done:7,goal:15,credit:8,open:3,overdue:2},{label:'Mina',done:4,goal:15,credit:3,open:3,overdue:0}];
+const evidence=[{data:'data:image/png;base64,'+logoBytes.toString('base64'),folio:'QA-01',date:'2026-11-15',caption:'Imagen de ejemplo QA'}];
+const slides=SMExecutiveSlides(p,groups,evidence);assert(slides.length>=9);assert(slides.some(s=>s.shapes.some(x=>x.kind==='image')));assert(slides.every(s=>s.shapes.every(e=>e.x>=0&&e.y>=0&&e.x+e.w<=1280.001&&e.y+e.h<=720.001)));
+const ppt=generateExecutivePresentation(slides);assert.equal(new DataView(ppt.buffer).getUint32(0,true),0x04034b50);assert(!Buffer.from(ppt).includes(Buffer.from('TargetMode="External"')));fs.writeFileSync('.qa/v28-monthly.pptx',ppt);
+const noPhotos=SMExecutiveSlides(weekly,[],[]);assert(noPhotos.every(s=>!s.shapes.some(x=>x.kind==='image')));fs.writeFileSync('.qa/v28-weekly.pptx',generateExecutivePresentation(noPhotos));
+console.log('Centinela v27/v28: PDF de entrega paginado, PPTX con diapositivas, imágenes opcionales, formas y texto editable, sin enlaces externos: OK');
