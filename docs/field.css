@@ -139,3 +139,77 @@ body[data-view="opsControls"] #newReport{display:none!important}
 #opsControlsBody :is(button,input,select,textarea,summary):focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 @media(max-width:900px){#opsControlsBody .cc-category,#opsControlsBody .cc-wide{grid-column:1/-1}}
 @media(max-width:600px){#opsControlsBody .cc-overview{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}#opsControlsBody .cc-kpi:first-child{grid-column:1/-1}#opsControlsBody .cc-kpi{padding:10px 12px}#opsControlsBody .cc-tabs button{flex:1 1 120px;padding:9px}#opsControlsBody .cc-form-grid,#opsControlsBody .v40-check-grid{grid-template-columns:minmax(0,1fr)}#opsControlsBody .cc-section,#opsControlsBody .v40-control-check{padding:12px}#opsControlsBody .cc-general{padding:0}#opsControlsBody .cc-actionbar button,#opsControlsBody .cc-record .ops-verify button{width:100%}#opsControlsBody .cc-section-title{gap:8px}#opsControlsBody .cc-expand summary>span:not(.cc-step){float:none;display:block;margin-left:0}#opsControlsBody .cc-checklist-section{padding:12px}}
+
+/* v42 — Ventanas y controles visuales de los demás módulos.
+   Las vistas existentes conservan sus formularios, eventos y permisos. */
+#appRoot main>section{min-width:0;max-width:100%}
+#appRoot .advanced-view>.advanced-head{display:none}
+body[data-view^="ops"] #newReport,body[data-view^="advanced"] #newReport{display:none!important}
+#appRoot #programTable{overflow-x:auto;max-width:100%;min-width:0;overscroll-behavior-inline:contain}
+#appRoot :is(.work-table-wrap,.matrix-table-wrap,.advanced-table-wrap,.table-wrap){min-width:0;max-width:100%;overflow-x:auto;overscroll-behavior-inline:contain}
+#appRoot :is(.scope-bar,.period-bar,.filter-bar,.action-filters,.work-toolbar,.card-controls,.action-heading){flex-wrap:wrap;min-width:0;max-width:100%}
+#appRoot :is(.scope-bar,.period-bar,.filter-bar,.action-filters,.work-toolbar,.card-controls) :is(label,input,select,button){min-width:0;max-width:100%}
+#appRoot :is(.scope-bar,.period-bar,.filter-bar,.action-filters,.work-toolbar,.card-controls) button{white-space:normal;line-height:1.35}
+#appRoot .report-card>div{min-width:0;overflow-wrap:anywhere}
+#appRoot .advanced-view:not(#opsControls) :is(.advanced-panel,.advanced-grid,.advanced-form-grid,.advanced-check,.advanced-card,.advanced-kanban>div,.ops-record,.ops-investigation,.ops-permit-actions){min-width:0;max-width:100%;overflow-wrap:anywhere}
+#appRoot .advanced-view:not(#opsControls) .advanced-grid{align-items:start}
+#appRoot .advanced-view:not(#opsControls) .report-card{display:block;min-height:0;height:auto;align-self:start}
+#appRoot .advanced-view:not(#opsControls) .advanced-panel{padding:clamp(12px,2vw,20px);margin-bottom:0}
+#appRoot .advanced-view:not(#opsControls) .advanced-panel:has(+.advanced-panel),#appRoot .advanced-view:not(#opsControls) .advanced-panel:has(+.advanced-grid){margin-bottom:14px}
+#appRoot .advanced-view:not(#opsControls) .advanced-panel h3{font-size:calc(17px * var(--v22-scale,1));margin:0 0 14px;line-height:1.35;letter-spacing:normal}
+#appRoot .advanced-view:not(#opsControls) .advanced-panel h4{font-size:var(--v22-font,13px);line-height:1.45;letter-spacing:normal}
+#appRoot .advanced-view:not(#opsControls) .advanced-panel p{font-size:var(--v22-font,13px);line-height:1.5}
+#appRoot .advanced-view:not(#opsControls) .advanced-form-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px;margin:0}
+#appRoot .advanced-view:not(#opsControls) :is(.advanced-panel,.v42-config,.advanced-filters,.advanced-toolbar) label{display:grid;gap:6px;min-width:0;font-size:var(--v22-font,13px);font-weight:650;color:var(--muted);line-height:1.45;letter-spacing:normal;text-transform:none}
+#appRoot .advanced-view:not(#opsControls) :is(.advanced-panel,.v42-config,.advanced-filters,.advanced-toolbar) :is(input,select,textarea):not([type="checkbox"]):not([type="radio"]){width:100%;min-width:0;max-width:100%;min-height:42px;padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:var(--surface-soft,var(--surface));color:var(--ink);font-size:var(--v22-font,13px);line-height:1.4;text-transform:none;letter-spacing:normal}
+#appRoot .advanced-view:not(#opsControls) textarea{resize:vertical}
+#appRoot .advanced-view:not(#opsControls) input[type="file"]{padding:8px;overflow:hidden}
+#appRoot .advanced-view:not(#opsControls) :is(.primary,.secondary,.v42-tabs button){min-height:42px;max-width:100%;padding:10px 15px;white-space:normal;line-height:1.35;border-radius:9px;font-size:var(--v22-font,13px)}
+#appRoot .advanced-view:not(#opsControls) .advanced-actions{align-items:center;gap:10px;margin:0;padding-top:12px;border-top:1px solid var(--line)}
+#appRoot .advanced-view:not(#opsControls) :is(.advanced-filters,.advanced-toolbar){align-items:end;gap:10px;min-width:0}
+#appRoot .advanced-view:not(#opsControls) :is(.advanced-filters,.advanced-toolbar) label{flex:1 1 145px;max-width:100%}
+#appRoot .advanced-view:not(#opsControls) .v42-workbench{grid-template-columns:minmax(0,1fr)}
+#appRoot .advanced-view:not(#opsControls) .v42-workbench>[hidden]{display:none!important}
+#appRoot .advanced-view:not(#opsControls) .v42-capture{display:grid;gap:14px;align-content:start}
+#appRoot .advanced-view:not(#opsControls) .v42-capture h3,#appRoot .advanced-view:not(#opsControls) .v42-capture h4,#appRoot .advanced-view:not(#opsControls) .v42-capture p{margin:0}
+#appRoot .v42-tabs{display:flex;flex-wrap:wrap;gap:8px;padding:6px;background:var(--surface-soft,var(--surface));border:1px solid var(--line);border-radius:12px;margin:0 0 14px}
+#appRoot .v42-tabs button{flex:1 1 180px;border:1px solid transparent;background:transparent;color:var(--muted);font-weight:750;cursor:pointer;text-align:center}
+#appRoot .v42-tabs button[aria-selected="true"]{border-color:var(--gold);background:var(--surface);color:var(--ink);box-shadow:var(--shadow-card);border-bottom:3px solid var(--gold)}
+#appRoot .v42-status{padding:12px 15px;margin:0 0 12px;border:1px solid var(--line);border-left:4px solid var(--gold);border-radius:9px;background:var(--surface);color:var(--ink);font-size:var(--v22-font,13px);line-height:1.5;overflow-wrap:anywhere}
+#appRoot .v42-status:empty{display:none}
+#appRoot .v42-config{margin:0 0 14px;border:1px solid var(--line);border-radius:11px;background:var(--surface);min-width:0}
+#appRoot .v42-config summary{padding:14px 16px;cursor:pointer;font-weight:750;color:var(--ink);line-height:1.4}
+#appRoot .v42-config>div{padding:0 16px 14px;display:grid;gap:8px}
+#appRoot .v42-config p{margin:0;line-height:1.5}
+#appRoot .advanced-view:not(#opsControls) :is(.ops-sensitive,.ops-investigation,.ops-permit-actions,.ops-record,.ops-recurrence){display:grid;gap:10px;padding:14px;border:1px solid var(--line);border-radius:10px;background:var(--surface-soft,var(--surface));min-width:0;margin:0 0 12px;align-content:start}
+#appRoot .advanced-view:not(#opsControls) :is(.ops-sensitive,.ops-record,.ops-recurrence) p,#appRoot .advanced-view:not(#opsControls) :is(.ops-record,.ops-investigation) h4{margin:0}
+#appRoot .advanced-view:not(#opsControls) .ops-sensitive legend{padding:0 6px;font-weight:750;max-width:100%}
+#appRoot .advanced-view:not(#opsControls) .ops-investigation{background:var(--surface);margin:0}
+#appRoot .advanced-view:not(#opsControls) .ops-permit-actions{grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr));align-items:end;margin:0;background:var(--surface)}
+#appRoot .advanced-view:not(#opsControls) .ops-permit-actions button{width:100%}
+#appRoot .advanced-view:not(#opsControls) .ops-record{background:var(--surface);margin-bottom:12px}
+#appRoot .advanced-view:not(#opsControls) :is(.ops-empty,.v42-history>div>p.muted:only-child){text-align:center;padding:18px 14px;border:1px dashed var(--line);border-radius:10px;background:var(--surface-soft,var(--surface));margin:0 0 14px;overflow-wrap:anywhere}
+#appRoot .advanced-view:not(#opsControls) .advanced-check{grid-template-columns:minmax(0,1.3fr) minmax(0,.7fr) minmax(0,1fr);padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--surface-soft);font-size:var(--v22-font,13px);line-height:1.4}
+#appRoot .advanced-view:not(#opsControls) .advanced-check>span{font-weight:650;overflow-wrap:anywhere}
+#appRoot .advanced-view:not(#opsControls) .advanced-kanban{grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr))}
+#appRoot #advancedReportsBody>.advanced-grid{grid-template-columns:minmax(0,1fr)}
+#appRoot #advancedCalendar{max-width:100%;min-width:0;overflow-x:auto;overscroll-behavior-inline:contain}
+#appRoot #advancedCalendar .advanced-calendar{min-width:540px;gap:6px}
+#appRoot #advancedCalendar .advanced-calendar>div{min-height:76px;padding:6px}
+#appRoot #advancedCalendar .advanced-calendar span{white-space:normal;overflow-wrap:anywhere;line-height:1.35}
+#appRoot .advanced-view:not(#opsControls) :is(button,input,select,textarea,summary):focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+dialog :is(.editor-scroll,.dialog-top,.editor-footer,.dialog-footer,.action-editor-grid,.v33-body,.v33-toolbar,.v40-check-grid){min-width:0;max-width:100%}
+dialog :is(.editor-footer,.dialog-footer,.v33-toolbar){flex-wrap:wrap;gap:8px}
+dialog :is(.dialog-top,.editor-footer,.dialog-footer,.v33-toolbar) button{max-width:100%;white-space:normal;line-height:1.35}
+dialog :is(.work-table-wrap,.advanced-table-wrap,.matrix-table-wrap,.table-wrap){max-width:100%;min-width:0;overflow-x:auto}
+dialog :is(.action-editor-grid,.v40-check-grid) label{min-width:0;overflow-wrap:anywhere}
+@media(max-width:800px){
+  #appRoot .advanced-view:not(#opsControls) .advanced-form-grid,#appRoot .advanced-view:not(#opsControls) .advanced-check{grid-template-columns:minmax(0,1fr)}
+  #appRoot .advanced-view:not(#opsControls) :is(.advanced-filters,.advanced-toolbar){align-items:stretch}
+  #appRoot .advanced-view:not(#opsControls) :is(.advanced-filters,.advanced-toolbar) label{flex:0 0 auto}
+  #appRoot .advanced-view:not(#opsControls) :is(.advanced-panel,.v42-config,.advanced-filters,.advanced-toolbar) :is(input,select,textarea):not([type="checkbox"]):not([type="radio"]){min-height:44px;font-size:max(16px,var(--v22-font,13px))}
+  #appRoot .advanced-view:not(#opsControls) :is(.primary,.secondary,.v42-tabs button){min-height:44px}
+  #appRoot .advanced-view:not(#opsControls) .advanced-actions button{flex:1 1 130px}
+  #appRoot .advanced-view:not(#opsControls) .v42-tabs button{flex:1 1 120px;padding:9px}
+  dialog :is(.editor-footer,.dialog-footer) button{flex:1 1 110px;min-height:44px}
+}
