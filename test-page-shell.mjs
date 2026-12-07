@@ -85,6 +85,44 @@ assert(!quick.querySelectorAll('.v23-quick-section')[0].textContent.includes('Re
 assert(!quick.querySelectorAll('.v23-quick-section')[1].textContent.includes('Formatos del supervisor'));
 quick.querySelector('.close').click();
 console.log('Centinela v23: menú compacto, selección exacta del registro, favoritos y recientes por cuenta sin acceso a módulos denegados: OK');
+// v24: cálculos, seguridad, estados incompletos, plazos y navegación sin consultas.
+assert(w.SM_UI.v24);
+const executive=w.document.getElementById('v24Dashboard'),summary=w.SM_UI.summarizeExecutive;
+const fixture={accountId:'qa-admin',today:'2026-11-15',period:'2026-11',reportsState:'ready',actionsState:'ready',programState:'ready',
+ reportRows:[{status:'Finalizado'},{status:'Borrador'},{status:'Finalizado'}],
+ programGroups:[{label:'Inspecciones',goal:5,executed:8,credit:5},{label:'Liderazgo',goal:5,executed:1,credit:1}],
+ actionRows:[
+ {folio:'A-1',due:'2026-11-14',status:'Pendiente',priority:'Alta',description:'<img src=x onerror=alert(1)>',owner:'QA'},
+ {folio:'A-2',due:'2026-11-15',status:'Por verificar'},
+ {folio:'A-3',due:'2026-11-22',status:'Pendiente'},
+ {folio:'A-4',due:'2026-11-23',status:'Por verificar'},
+ {folio:'A-5',due:'2026-11-12',status:'Cerrado'},
+ {folio:'A-6',due:'2026-11-12',status:'Cancelado'},
+ {folio:'A-7',due:'2026-02-30',status:'Pendiente'}]};
+const model=summary(fixture,{state:'ready',alerts:[{priority:'Crítica',read:true},{priority:'Alta'}]});
+assert.equal(model.percent,60);assert.equal(model.goal,10);assert.equal(model.credit,6);
+assert.deepEqual(JSON.parse(JSON.stringify(model.actionCounts)),{overdue:1,soon:2,verify:1,pending:1,closed:1,canceled:1});
+assert.equal(model.actionTotal,7);assert.equal(model.verifyTotal,2);assert.equal(model.deadlines.length,3);assert.equal(model.undated,1);
+assert.equal(model.criticalAlerts,1,'leer alerta no la resuelve');assert.equal(model.signal,'red');
+assert.equal(summary({...fixture,actionRows:[],actionsState:'error'},{state:'ready',alerts:[]}).signal,'gray');
+assert.equal(summary({...fixture,actionRows:[],reportRows:[],programGroups:[]},{state:'ready',alerts:[]}).signal,'gray','sin actividad no equivale a seguro');
+assert.equal(summary({...fixture,actionRows:[]},{state:'partial',alerts:[{priority:'Crítica'}]}).signal,'red','la consulta parcial no oculta una alerta conocida');
+assert.equal(summary({...fixture,programGroups:[]},{state:'ready',alerts:[]}).percent,null);
+w.AUTH.user={id:'qa-admin',role:'admin',active:true};w.SMExecutiveWorkspace=()=>fixture;
+deny.hidden=false;w.document.getElementById('dashboard').hidden=false;
+w.dispatchEvent(new w.Event('sm:auth'));await new Promise(r=>setTimeout(r,0));
+assert(executive.textContent.includes('60%'));assert(executive.textContent.includes('A-1'));assert(!executive.querySelector('img'));
+assert(executive.querySelector('.v24-signal[data-tone="red"]'));
+assert(executive.querySelector('[data-exec-module="actions"]'));
+w.AUTH.user={id:'qa-reader',role:'operator',active:true,permissions:{dashboard:true,reports:false,actions:false,program:false}};
+w.SMExecutiveWorkspace=()=>({...fixture,accountId:'qa-reader'});deny.hidden=true;
+w.dispatchEvent(new w.Event('sm:auth'));await new Promise(r=>setTimeout(r,0));
+assert(!executive.textContent.includes('A-1'));assert(!executive.textContent.includes('60%'));assert(!executive.querySelector('[data-exec-module="actions"]'));assert(executive.textContent.includes('Sin permiso de consulta'));
+w.AUTH.user={id:'qa-other',role:'operator',active:true,permissions:{dashboard:true,reports:true,actions:true,program:true}};
+w.dispatchEvent(new w.Event('sm:auth'));await new Promise(r=>setTimeout(r,0));assert(!executive.textContent.includes('A-1'),'aislamiento de fuentes por sesión');
+app.hidden=true;await new Promise(r=>setTimeout(r,0));assert(executive.hidden);assert.equal(executive.textContent,'');
+app.hidden=false;
+console.log('Centinela v24: metas acreditables, plazos de 7 días, estados excluyentes, semáforo parcial, XSS, permisos, sesión y cero solicitudes: OK');
 assert.equal(apiCount,0,'la búsqueda, preferencias y resumen no hacen solicitudes adicionales');
 assert.equal(w.document.getElementById('saveDraft').dataset.uiAction,'save');
 assert.equal(w.document.getElementById('formPdf').dataset.uiAction,'export');
