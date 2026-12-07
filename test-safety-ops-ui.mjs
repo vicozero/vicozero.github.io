@@ -147,6 +147,11 @@ assert(memory.criticalControls[0].failedCount >= 1);
 await until(() => w.SMSafetyOpsUI.state.alerts.some(alert => alert.type === 'controlCriticoFallido'), 'alerta de control');
 assert(by('opsControlsBody').textContent.includes('Control crítico incumplido'), 'la alerta del control debe mostrarse');
 assert(by('opsControlsBody').textContent.includes('verificación documentada'));
+w.SMSafetyOpsUI.navigate('opsAlerts');
+const readButton=by('opsAlertsBody').querySelector('[data-alert-read]');assert(readButton);
+readButton.click();await until(()=>memory.alerts.length===1,'marcar alerta leída');
+assert(memory.alerts[0].read);
+w.SMSafetyOpsUI.navigate('opsControls');
 const verifyButton = by('opsControlsBody').querySelector('[data-verify-control]');
 assert(verifyButton, 'debe haber action de verificación documentada');
 const verifyText = Array.from(by('opsControlsBody').querySelectorAll('[data-verify-text]'))
@@ -192,6 +197,17 @@ Array.from(whysBox.querySelectorAll('[data-why]')).forEach((input, index) => { i
 whysBox.querySelector('[data-incident-whys-save]').click();
 await until(() => w.SMSafetyOpsUI.state.data.incidents[0]?.investigation?.fiveWhys?.length === 5 && memory.incidents[0].investigation?.fiveWhys?.length === 5, '5 whys');
 assert.equal(memory.incidents[0].investigation.fiveWhys.length, 5);
+by('opsIncidentsList').querySelector('[data-tree-label]').value='Causa de prueba';
+by('opsIncidentsList').querySelector('[data-incident-tree-save]').click();
+await until(()=>memory.incidents[0].investigation.causalTree?.length===1&&w.SMSafetyOpsUI.state.data.incidents[0].investigation.causalTree?.length===1,'árbol causal');
+by('opsIncidentsList').querySelector('[data-action-description]').value='Acción QA';
+by('opsIncidentsList').querySelector('[data-action-responsible]').value='Responsable QA';
+by('opsIncidentsList').querySelector('[data-action-due]').value=nextWeek;
+by('opsIncidentsList').querySelector('[data-incident-action-save]').click();
+await until(()=>memory.incidents[0].correctiveActions?.length===1&&w.SMSafetyOpsUI.state.data.incidents[0].correctiveActions?.length===1,'vincular acción');
+by('opsIncidentsList').querySelector('[data-efficacy-text]').value='Medidas efectivas verificadas en QA';
+by('opsIncidentsList').querySelector('[data-incident-efficacy]').click();
+await until(()=>memory.incidents[0].status==='Cerrado'&&w.SMSafetyOpsUI.state.data.incidents[0].status==='Cerrado','verificación de eficacia');
 
 // Permiso: sin autorizadores configurados nadie puede autorizar.
 w.document.querySelector('[data-view="opsPermits"]').click();
@@ -232,9 +248,15 @@ row.querySelector('[data-permit-authorizer]').value = 'aut-1';
 row.querySelector('[data-permit-authorize]').click();
 await until(() => w.SMSafetyOpsUI.state.data.workPermits[0]?.status === 'Autorizado' && memory.workPermits[0].status === 'Autorizado', 'autorización configurada');
 assert(by('opsPermitsBody').textContent.includes('VIGENTE'), 'un permiso autorizado vigente debe mostrar VIGENTE');
+row=by('opsPermitsList').querySelector('[data-permit-row]');row.querySelector('[data-permit-reason]').value='Suspensión QA';
+row.querySelector('[data-permit-suspend]').click();await until(()=>memory.workPermits[0].status==='Suspendido'&&w.SMSafetyOpsUI.state.data.workPermits[0].status==='Suspendido','suspender permiso');
+by('opsPermitsList').querySelector('[data-permit-close]').click();await until(()=>memory.workPermits[0].status==='Cerrado'&&w.SMSafetyOpsUI.state.data.workPermits[0].status==='Cerrado','cerrar permiso');
 
 w.document.querySelector('[data-view="opsContractors"]').click();
-checkWorkbench('opsContractors',by('opsContractorForm'),by('opsContractorForm').elements.name);
+const contractorForm=by('opsContractorForm');checkWorkbench('opsContractors',contractorForm,contractorForm.elements.name);
+for(const [key,value] of Object.entries({name:'Contratista QA',identifier:'CT-QA',responsible:'Responsable QA',departmentId:'mina'}))contractorForm.elements[key].value=value;
+by('opsContractorSave').click();await until(()=>memory.contractors.length===1&&w.SMSafetyOpsUI.state.data.contractors.length===1,'registrar contratista');
+assert.equal(by('opsContractorsHistoryPanel').hidden,false);
 // v31: only update an existing dated item, not its authorization or other fields.
 w.eval(fs.readFileSync('field-core.js','utf8'));
 memory.contractors=[{id:'qa-contractor',name:'QA',departmentId:'mina',ownerAccountId:'qa-admin',revision:3,documents:[{id:'doc',name:'Documento QA',validUntil:today}],authorizedPersonnel:[{id:'person',role:'Operador',active:true}]}];

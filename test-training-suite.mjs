@@ -15,9 +15,16 @@ try{
  await installTrainingSuite({store,me:{id:'qa-admin',role:'admin'},directory:[{id:'qa-admin',name:'Instructor QA'}],topics,document:w.document});
  const mChildren=[...w.document.querySelector('main').children];
  assert(mChildren.indexOf(w.document.getElementById('trainingSuite'))<mChildren.indexOf(w.document.querySelector('footer')));
+ w.document.body.dataset.view='dashboard';
  w.document.querySelector('[data-training-suite-view]').click();await settle();
+ assert.equal(w.document.body.dataset.view,'trainingSuite');assert(!w.document.getElementById('trainingSuite').hidden);
+ w.document.getElementById('talkRefresh').click();await settle();assert(!w.document.getElementById('trainingSuite').hidden);
  assert.equal(w.document.querySelectorAll('[data-talk-edit]').length,52);
- const id=topics[0].id;w.document.querySelector('[data-talk-edit="'+id+'"]').click();
+ let downloaded;w.HTMLAnchorElement.prototype.click=function(){downloaded={name:this.download,url:this.href}};
+ w.document.getElementById('talkExport').click();assert(downloaded.name.endsWith('.csv'));
+ const csv=await fetch(downloaded.url).then(r=>r.text());assert(csv.includes(topics[0].id));
+ const id=topics[0].id;w.document.querySelector('[data-talk-detail="'+id+'"]').click();assert(!w.document.getElementById('trainingSuite').hidden);w.document.querySelector('dialog .close').click();
+ w.document.querySelector('[data-talk-edit="'+id+'"]').click();
  let form=w.document.querySelector('dialog form');
  for(const key of ['objective','introduction','development','criticalPoints','reviewQuestions'])form.elements[key].value='Contenido aislado de prueba';form.elements.status.value='Aprobado';await submit(form);
  assert.equal(memory.talk_topics[0].status,'Aprobado');
@@ -27,6 +34,8 @@ try{
  assert.equal(memory.talk_sessions.length,1);assert.equal(memory.talk_sessions[0].attendees[0].personId,'worker');
  w.document.querySelector('[data-talk-report]').click();await settle();w.document.querySelector('[data-talk-report]').click();await settle();
  assert.equal(reports.size,1);assert.equal([...reports.values()][0].status,'Borrador');
- w.document.querySelector('[data-view]').click();assert(w.document.getElementById('trainingSuite').hidden);
+ w.document.body.dataset.view='notices';await settle();assert(w.document.getElementById('trainingSuite').hidden);
+ w.document.querySelector('[data-training-suite-view]').click();await settle();
+ w.document.querySelector('button[data-view]').click();assert(w.document.getElementById('trainingSuite').hidden);
  console.log('Pláticas UI: 52 temas, edición, aprobación, programación, asistencia y vínculo único al formato original: OK');
 }finally{dom.window.close();}

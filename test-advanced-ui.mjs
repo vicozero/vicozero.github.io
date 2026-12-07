@@ -22,7 +22,10 @@ w.fetch=async(url,options={})=>{
 };
 w.AUTH={user:{id:'qa-admin',name:'Administrador QA',role:'admin',permissions:{edit_reports:true,edit_actions:true}}};
 w.SM_DEPARTMENTS=[{id:'seguridad',name:'Seguridad'},{id:'operaciones',name:'Operaciones'}];
-for(const file of ['advanced-core.js','advanced-pdf.js','advanced-ui.js'])w.eval(fs.readFileSync(file,'utf8'));
+const downloads=[],objects=new Map();
+w.Blob=Blob;w.URL.createObjectURL=blob=>{const url='blob:qa-'+objects.size;objects.set(url,blob);return url};w.URL.revokeObjectURL=()=>{};
+w.HTMLAnchorElement.prototype.click=function(){downloads.push({name:this.download,blob:objects.get(this.href)})};
+for(const file of ['assets/pdf-lib.min.js','advanced-core.js','advanced-pdf.js','advanced-ui.js'])w.eval(fs.readFileSync(file,'utf8'));
 const by=id=>w.document.getElementById(id);
 const until=async condition=>{for(let i=0;i<300;i++){if(condition())return;await new Promise(r=>setTimeout(r,10))}throw Error('UI avanzada timeout: '+errors.join('; '))};
 await until(()=>by('advancedDashboardBody')?.querySelectorAll('.advanced-kpi').length===10);
@@ -46,6 +49,9 @@ form.elements.area.click();assert.equal(by('advancedInspectionForm'),form,'un cl
 form.elements.unit.value='Unidad Norte';form.elements.department.value='seguridad';form.elements.area.value='Taller';form.elements.responsible.value='Responsable QA';
 check.value='No cumple';
 form.elements['reason-0'].value='Sin guarda en la prensa';
+by('advancedSupervisionPdf').click();await until(()=>downloads.some(d=>d.name.endsWith('.pdf')));
+assert.equal(memory.reports.length,0,'exportar no guarda el registro');
+assert.equal(Buffer.from(await downloads[0].blob.arrayBuffer()).subarray(0,5).toString(),'%PDF-');
 form.dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));
 await until(()=>memory.findings.length===1);
 assert.equal(memory.findings[0].risk,'Alto');
@@ -62,10 +68,19 @@ assert(by('advancedFindingsContent').textContent.includes('Alto'));
 assert(['Rojo','Amarillo','Verde','Gris'].some(light=>by('advancedFindingsContent').textContent.includes(light)));
 by('advancedToggleKanban').click();
 assert(by('advancedFindingsContent').querySelector('.advanced-kanban'));
+by('advancedToggleKanban').click();assert(by('advancedFindingsContent').querySelector('table'));
+by('advancedOverdue').click();assert.equal(by('advancedLightFilter').value,'Rojo');
+by('advancedFindingsPdf').click();await until(()=>downloads.some(d=>d.name==='Sierra-Madre-Hallazgos.pdf'));
+by('advancedExcel').click();await until(()=>downloads.some(d=>d.name==='Sierra-Madre-Hallazgos.xls'));
 
 w.document.querySelector('[data-view="advancedReports"]').click();
 await until(()=>by('advancedCalendar')?.querySelectorAll('div').length>=7);
 assert(by('advancedReportsBody').textContent.includes('Reprogramación controlada'));
+by('advancedCalendarWeek').click();assert.equal(by('advancedCalendar').querySelector('.week').children.length,7);
+by('advancedCalendarMonth').click();assert.equal(by('advancedCalendar').querySelector('.month').children.length,42);
+by('advancedMonthlyPdf').click();await until(()=>downloads.some(d=>d.name==='Sierra-Madre-Reporte-Mensual.pdf'));
+by('advancedMonthlyExcel').click();await until(()=>downloads.some(d=>d.name==='Sierra-Madre-Reporte-Mensual.xls'));
+for(const download of downloads){assert(download.blob);const bytes=Buffer.from(await download.blob.arrayBuffer());assert(download.name.endsWith('.pdf')?bytes.subarray(0,5).toString()==='%PDF-':bytes.toString().includes('Workbook'),download.name+' contiene datos de exportación válidos');}
 assert.deepEqual(errors,[]);
 dom.window.close();
 console.log('UI avanzada: 10 KPIs, supervisión con hallazgo vinculado, semáforo, Kanban, calendario y reprogramación: OK');
