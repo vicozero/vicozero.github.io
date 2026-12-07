@@ -96,7 +96,7 @@
   });
 })();
 
-/* CENTINELA v23 · presentación, navegación y productividad. Sin consultas nuevas. */
+/* CENTINELA v24 · tablero ejecutivo y productividad. Sin consultas nuevas. */
 (function(){
   'use strict';
   const ready=fn=>document.readyState==='loading'?document.addEventListener('DOMContentLoaded',fn,{once:true}):fn();
@@ -396,12 +396,118 @@
     root.addEventListener('invalid',event=>{if(event.target.matches('input,select,textarea'))event.target.setAttribute('aria-invalid','true')},true);
     root.addEventListener('input',event=>{if(event.target.matches('[aria-invalid="true"]')&&event.target.validity?.valid)event.target.removeAttribute('aria-invalid')});
     nav.addEventListener('click',event=>{const target=event.target.closest('button[data-view]');const section=target?.closest('.v22-nav-section');if(section)setGroup(section,true,true)});
-    updateGroups();updateNotices();decorateActions();
+    // v24 · el centro ejecutivo proyecta fuentes existentes; no consulta ni modifica registros.
+    ui.v24=true;
+    const dashboard=by('dashboard'),executive=document.createElement('section');
+    executive.id='v24Dashboard';executive.className='v24-dashboard';executive.setAttribute('aria-labelledby','v24ExecutiveTitle');
+    dashboard.prepend(executive);dashboard.dataset.v24='true';
+    const safeText=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const validDay=value=>{const day=String(value||'').slice(0,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(day))return '';const t=Date.parse(day+'T00:00:00Z');return Number.isFinite(t)&&new Date(t).toISOString().slice(0,10)===day?day:''};
+    const plusDays=(day,n)=>new Date(Date.parse(day+'T00:00:00Z')+n*86400000).toISOString().slice(0,10);
+    const countNum=v=>Number.isFinite(Number(v))?Math.max(0,Number(v)):0;
+    const priority=v=>normalize(v);
+    const alertAllowed=(a,user)=>{const col=a.ref?.collection;const perm=({reports:'reports',actions:'actions',plans:'program'})[col];return !perm||user.role==='admin'||user.permissions?.[perm]===true};
+    function summarizeExecutive(source,ops){
+      const status=key=>source?.[key+'State']||'loading';
+      const reportState=status('reports'),actionState=status('actions'),programState=status('program');
+      const today=validDay(source?.today)||window.SMProgress?.date?.()||new Date().toISOString().slice(0,10);
+      const horizon=plusDays(today,7);
+      const reports=reportState==='ready'&&Array.isArray(source.reportRows)?source.reportRows:[];
+      const actions=actionState==='ready'&&Array.isArray(source.actionRows)?source.actionRows:[];
+      const groups=programState==='ready'&&Array.isArray(source.programGroups)?source.programGroups.map(g=>({label:String(g.label||''),goal:countNum(g.goal),executed:countNum(g.executed),credit:Math.min(countNum(g.goal),countNum(g.credit),countNum(g.executed))})):[];
+      const goal=groups.reduce((n,g)=>n+g.goal,0),credit=groups.reduce((n,g)=>n+g.credit,0);
+      const actionCounts={overdue:0,soon:0,verify:0,pending:0,closed:0,canceled:0};
+      let criticalActions=0,highActions=0,verifyTotal=0,undated=0;
+      const deadlines=[];
+      for(const row of actions){
+        const state=normalize(row.status),due=validDay(row.due),p=priority(row.priority);
+        if(state==='cerrado'){actionCounts.closed++;continue}
+        if(state==='cancelado'){actionCounts.canceled++;continue}
+        if(state==='por verificar')verifyTotal++;
+        if(p==='critica'||p==='critico'||p==='4')criticalActions++;
+        else if(p==='alta'||p==='alto'||p==='3')highActions++;
+        if(!due)undated++;
+        if(due&&due<today){actionCounts.overdue++;deadlines.push({...row,due,bucket:'overdue'})}
+        else if(due&&due<=horizon){actionCounts.soon++;deadlines.push({...row,due,bucket:'soon'})}
+        else if(state==='por verificar')actionCounts.verify++;
+        else actionCounts.pending++;
+      }
+      deadlines.sort((a,b)=>a.due.localeCompare(b.due)||String(a.folio||'').localeCompare(String(b.folio||''),'es'));
+      const alertRows=Array.isArray(ops?.alerts)?ops.alerts:[],opsState=ops?.state||'loading';
+      const criticalAlerts=alertRows.filter(a=>['critica','critico','4'].includes(priority(a.priority))).length;
+      const highAlerts=alertRows.filter(a=>['alta','alto','3'].includes(priority(a.priority))).length;
+      const reportCounts={total:reports.length,done:reports.filter(r=>r.status==='Finalizado').length,draft:reports.filter(r=>r.status==='Borrador').length};
+      reportCounts.other=reportCounts.total-reportCounts.done-reportCounts.draft;
+      const incomplete=actionState!=='ready'||opsState!=='ready'||undated>0;
+      let signal='gray',signalTitle='Información insuficiente',signalDetail='No se puede concluir el estado de los riesgos con fuentes incompletas.';
+      if(actionCounts.overdue||criticalActions||criticalAlerts){signal='red';signalTitle='Atención prioritaria';signalDetail='Existen compromisos vencidos o señales de prioridad crítica.'}
+      else if(actionCounts.soon||verifyTotal||highActions||highAlerts){signal='amber';signalTitle='Seguimiento requerido';signalDetail='Hay vencimientos próximos, verificaciones o señales de prioridad alta.'}
+      else if(!incomplete&&(actions.length||reportCounts.total||alertRows.length)){signal='green';signalTitle='Sin señales prioritarias detectadas';signalDetail='En los datos consultados no aparecen las condiciones rojas o amarillas definidas.'}
+      else if(!incomplete){signalTitle='Sin actividad registrada';signalDetail='No hay registros suficientes para evaluar la operación.'}
+      return {today,horizon,period:source?.period||'',filteredScope:!!source?.filteredScope,reportState,actionState,programState,opsState,reportCounts,goal,credit,percent:goal?Math.round(credit/goal*100):null,groups,actionCounts,actionTotal:actions.length,verifyTotal,undated,criticalActions,highActions,criticalAlerts,highAlerts,alerts:alertRows.length,signal,signalTitle,signalDetail,incomplete,deadlineTotal:deadlines.length,deadlines:deadlines.slice(0,6).map(row=>({folio:row.folio,description:row.description,owner:row.owner,due:row.due,bucket:row.bucket}))};
+    }
+    ui.summarizeExecutive=summarizeExecutive;
+    const moduleButton=(key,label)=>navButtons().some(b=>b.dataset.view===key)?'<button type="button" class="v24-link" data-exec-module="'+key+'">'+safeText(label)+' →</button>':'';
+    const stateText=state=>({denied:'Sin permiso de consulta',error:'Datos no disponibles',loading:'Cargando datos…',partial:'Consulta incompleta',filtered:'No aplica al filtro seleccionado'})[state]||'Datos disponibles';
+    const showValue=(state,n)=>state==='ready'?String(n):'—';
+    const visibleOps=source=>{
+      const user=window.AUTH?.user,st=window.SMSafetyOpsUI?.state;
+      if(!navButtons().some(b=>b.dataset.view==='opsAlerts'))return {state:'denied',alerts:[]};
+      if(source.filteredScope)return {state:'filtered',alerts:[]};
+      if(!st?.loaded)return {state:'loading',alerts:[]};
+      return {state:st.unavailableCollections?.length?'partial':'ready',alerts:(st.alerts||[]).filter(a=>alertAllowed(a,user))};
+    };
+    function bar(label,value,total,tone){
+      return '<div class="v24-bar-row"><div><span>'+safeText(label)+'</span><strong>'+value+'</strong></div><div class="v24-bar-track" role="img" aria-label="'+safeText(label+': '+value+' de '+total)+'"><i data-tone="'+tone+'" style="width:'+(total?Math.min(100,Math.round(value/total*100)):0)+'%"></i></div></div>';
+    }
+    function metric(label,value,note,tone='neutral',key='',link=''){
+      return '<article class="v24-metric" data-tone="'+tone+'"><span>'+safeText(label)+'</span><strong>'+safeText(value)+'</strong><small>'+safeText(note)+'</small>'+(key?moduleButton(key,link):'')+'</article>';
+    }
+    let executiveSignature='';
+    function updateExecutive(){
+      const user=window.AUTH?.user;
+      if(root.hidden||!user||user.active===false||(user.role!=='admin'&&user.permissions?.dashboard!==true)){
+        if(executive.childNodes.length)executive.replaceChildren();executiveSignature='';dashboard.dataset.v24Reports='false';if(!executive.hidden)executive.hidden=true;return;
+      }
+      if(dashboard.hidden)return;
+      if(executive.hidden)executive.hidden=false;
+      let source=null;try{source=window.SMExecutiveWorkspace?.()}catch{}
+      const can=key=>user.role==='admin'||user.permissions?.[key]===true;
+      const verified=source?.accountId===user.id?{...source,reportsState:can('reports')?source.reportsState:'denied',actionsState:can('actions')?source.actionsState:'denied',programState:can('program')&&can('reports')?source.programState:'denied'}:null;
+      const scope=verified?visibleOps(verified):{state:'loading',alerts:[]};
+      const m=summarizeExecutive(verified,scope);
+      const signature=JSON.stringify([user.id,m,navButtons().map(b=>b.dataset.view)]);
+      if(signature===executiveSignature)return;executiveSignature=signature;
+      const readyR=m.reportState==='ready',readyA=m.actionState==='ready',readyP=m.programState==='ready';
+      const dateLabel=m.period?/^\d{4}-(0[1-9]|1[0-2])$/.test(m.period)?new Intl.DateTimeFormat('es-MX',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(m.period+'-15T12:00:00Z')):m.period:'Periodo seleccionado';
+      const counts=m.actionCounts;
+      const signalHint=m.incomplete?' · Alcance incompleto: consulte las fuentes disponibles.':'';
+      const reportBars=readyR?(m.reportCounts.total?bar('Finalizados',m.reportCounts.done,m.reportCounts.total,'green')+bar('Borradores',m.reportCounts.draft,m.reportCounts.total,'amber')+(m.reportCounts.other?bar('Otros estados',m.reportCounts.other,m.reportCounts.total,'gray'):''):'<p class="v24-empty">No hay formatos en este periodo y alcance.</p>'):'<p class="v24-empty">'+stateText(m.reportState)+'</p>';
+      const actionBars=readyA?(m.actionTotal?[['Vencidas','overdue','red'],['Vencen en 7 días','soon','amber'],['Por verificar (resto)','verify','blue'],['Otras pendientes','pending','gray'],['Cerradas','closed','green'],['Canceladas','canceled','gray']].map(([label,k,tone])=>bar(label,counts[k],m.actionTotal,tone)).join(''):'<p class="v24-empty">Sin acciones en el alcance seleccionado.</p>'):'<p class="v24-empty">'+stateText(m.actionState)+'</p>';
+      const groupRows=readyP?m.groups.filter(g=>g.goal||g.executed).map(g=>'<div class="v24-goal"><div><span>'+safeText(g.label)+'</span><strong>'+g.executed+' / '+(g.goal||'—')+'</strong></div><div class="v24-bar-track" role="img" aria-label="'+safeText(g.label+': '+g.credit+' acreditadas de '+g.goal)+'"><i data-tone="'+(g.goal&&g.credit>=g.goal?'green':'gold')+'" style="width:'+(g.goal?Math.round(g.credit/g.goal*100):0)+'%"></i></div><small>'+(g.goal?g.credit+' acreditadas · '+Math.max(0,g.goal-g.credit)+' pendientes':'Sin meta asignada')+'</small></div>').join(''):'';
+      const deadlineRows=readyA?(m.deadlines.length?'<div class="v24-deadline-list">'+m.deadlines.map(d=>'<article class="v24-deadline" data-tone="'+(d.bucket==='overdue'?'red':'amber')+'"><div><strong>'+safeText(d.folio||'Sin folio')+'</strong><span>'+safeText(d.description||'Acción de seguridad')+'</span><small>'+safeText(d.owner||'Sin responsable')+'</small></div><div><span class="v24-due">'+safeText(d.due)+'</span><small>'+(d.bucket==='overdue'?'Vencida':d.due===m.today?'Vence hoy':'Próxima')+'</small></div></article>').join('')+'</div>':'<p class="v24-empty">No se encontraron compromisos vencidos ni por vencer en los próximos 7 días.</p>'):'<p class="v24-empty">'+stateText(m.actionState)+'</p>';
+      const alertNote=m.opsState==='ready'||m.opsState==='partial'?m.criticalAlerts+' críticas · '+m.highAlerts+' altas'+(m.opsState==='partial'?' · Consulta parcial':''):stateText(m.opsState);
+      executive.innerHTML='<div class="v24-masthead"><div><span class="eyebrow">SEGURIDAD INDUSTRIAL · CENTINELA</span><h2 id="v24ExecutiveTitle">Tablero ejecutivo</h2><p>'+safeText(dateLabel)+' · '+(m.filteredScope?'Alcance filtrado':'Alcance autorizado')+'</p></div><span class="v24-local">Datos existentes · sin consultas adicionales</span></div>'
+        +'<div class="v24-signal" data-tone="'+m.signal+'"><span class="v24-signal-dot" aria-hidden="true"></span><div><span class="v24-eyebrow">SEMÁFORO DE SEGUIMIENTO</span><strong>'+safeText(m.signalTitle)+'</strong><p>'+safeText(m.signalDetail+signalHint)+' No sustituye una evaluación de seguridad en campo.</p></div></div>'
+        +'<div class="v24-metrics">'
+        +metric('Cumplimiento preventivo',readyP?(m.percent===null?'Sin meta':m.percent+'%'):'—',readyP?(m.goal?m.credit+' de '+m.goal+' actividades acreditadas':'Sin programa asignado'):stateText(m.programState),m.percent!==null&&m.percent>=100?'green':'gold','program','Ver programa')
+        +metric('Formatos finalizados',showValue(m.reportState,m.reportCounts.done),readyR?m.reportCounts.total+' registrados · '+m.reportCounts.draft+' borradores':stateText(m.reportState),'blue','reports','Ver formatos')
+        +metric('Acciones vencidas',showValue(m.actionState,counts.overdue),readyA?counts.soon+' por vencer · '+m.verifyTotal+' por verificar':stateText(m.actionState),counts.overdue?'red':'neutral','actions','Ver seguimiento')
+        +metric('Alertas prioritarias',m.opsState==='ready'||m.opsState==='partial'?String(m.criticalAlerts+m.highAlerts)+(m.opsState==='partial'?'*':''):'—',alertNote,m.criticalAlerts?'red':m.highAlerts?'amber':'neutral','opsAlerts','Ver alertas')+'</div>'
+        +'<div class="v24-grid"><article class="v24-panel"><div class="v24-panel-title"><div><h3>Avance del programa mensual</h3><p>Finalizados / meta asignada · crédito limitado por responsable y actividad.</p></div>'+moduleButton('progress','Reporte de avances')+'</div><div class="v24-goals">'+(groupRows||'<p class="v24-empty">'+(readyP?'Sin actividades o metas asignadas.':stateText(m.programState))+'</p>')+'</div></article>'
+        +'<div class="v24-stack"><article class="v24-panel"><div class="v24-panel-title"><div><h3>Formatos del periodo</h3><p>Distribución por estado</p></div></div>'+reportBars+'</article><article class="v24-panel"><div class="v24-panel-title"><div><h3>Compromisos de seguridad</h3><p>Estados y plazos sin duplicar registros</p></div></div>'+actionBars+(readyA&&m.undated?'<p class="v24-empty">'+m.undated+' acción(es) abierta(s) sin fecha válida.</p>':'')+'</article></div></div>'
+        +'<article class="v24-panel"><div class="v24-panel-title"><div><h3>Atención inmediata y próximos vencimientos</h3><p>Desde compromisos atrasados hasta '+safeText(m.horizon)+' · incluye arrastres del periodo, según el alcance autorizado.</p></div>'+moduleButton('actions','Abrir seguimiento')+'</div>'+deadlineRows+(m.deadlineTotal>6?'<p class="v24-empty">Mostrando 6 de '+m.deadlineTotal+' compromisos prioritarios.</p>':'')+'</article>'
+        +'<p class="v24-source-note">Corte de plazos: '+safeText(m.today)+' (México). La operación crítica corresponde al conjunto autorizado actualmente, no al mes mostrado. Una alerta leída puede seguir abierta. Los indicadores no suman alertas y acciones como si fueran eventos distintos.</p>';
+      dashboard.dataset.v24Reports=String(readyR&&navButtons().some(b=>b.dataset.view==='reports'));
+    }
+    executive.addEventListener('click',event=>{const link=event.target.closest('[data-exec-module]');if(!link)return;const target=navButtons().find(b=>b.dataset.view===link.dataset.execModule);if(target)openModule(target)});
+    window.addEventListener('sm:executive',updateExecutive);
+    updateGroups();updateNotices();decorateActions();updateExecutive();
     let scheduled=false;
-    const refresh=()=>{if(scheduled)return;scheduled=true;queueMicrotask(()=>{scheduled=false;updateGroups();updateNotices();decorateActions();if(root.hidden){if(quickDialog.open)hideDialog(quickDialog);if(quickBody.childNodes.length)quickBody.replaceChildren();setMore(false);if(searchDialog.open)hideDialog(searchDialog);if(prefsDialog.open)hideDialog(prefsDialog);query.value='';if(results.childNodes.length)results.replaceChildren();if(!quota.hidden)quota.hidden=true}})};
+    const refresh=()=>{if(scheduled)return;scheduled=true;queueMicrotask(()=>{scheduled=false;updateGroups();updateNotices();decorateActions();updateExecutive();if(root.hidden){if(quickDialog.open)hideDialog(quickDialog);if(quickBody.childNodes.length)quickBody.replaceChildren();setMore(false);if(searchDialog.open)hideDialog(searchDialog);if(prefsDialog.open)hideDialog(prefsDialog);query.value='';if(results.childNodes.length)results.replaceChildren();if(!quota.hidden)quota.hidden=true}})};
     const observer=new MutationObserver(mutations=>{if(mutations.some(m=>!m.target.closest?.('.session-timer')))refresh()});
     observer.observe(root,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden','class']});
-    window.addEventListener('sm:auth',()=>{lastActive=null;if(quickDialog.open)hideDialog(quickDialog);if(quickBody.childNodes.length)quickBody.replaceChildren();setMore(false);if(searchDialog.open)hideDialog(searchDialog);if(prefsDialog.open)hideDialog(prefsDialog);if(!quota.hidden)quota.hidden=true;query.value='';if(results.childNodes.length)results.replaceChildren();refresh()});
+    window.addEventListener('sm:auth',()=>{executiveSignature='';executive.replaceChildren();dashboard.dataset.v24Reports='false';lastActive=null;if(quickDialog.open)hideDialog(quickDialog);if(quickBody.childNodes.length)quickBody.replaceChildren();setMore(false);if(searchDialog.open)hideDialog(searchDialog);if(prefsDialog.open)hideDialog(prefsDialog);if(!quota.hidden)quota.hidden=true;query.value='';if(results.childNodes.length)results.replaceChildren();refresh()});
     window.addEventListener('sm:live',refresh);
   });
 })();
