@@ -748,3 +748,36 @@ button.v45-kpi:hover,.v45-shortcut:hover,.v45-dept-bars button:hover,.v45-alert:
 @media(max-width:920px){.v45-lower{grid-template-columns:repeat(2,minmax(0,1fr))}.v45-matrix{grid-column:span 2}}
 @media(max-width:640px){#v24Dashboard{gap:10px}.v45-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.v45-charts,.v45-lower{grid-template-columns:minmax(0,1fr);gap:10px}.v45-compliance,.v45-matrix{grid-column:auto}.v45-shortcuts{grid-template-columns:repeat(2,minmax(0,1fr))}.v45-kpi{min-height:104px;padding:10px}.v45-kpi-top{font-size:11px}.v45-kpi strong{font-size:26px}.v45-toolbar label{width:100%;flex-wrap:wrap}.v45-toolbar select{width:100%;min-height:44px}.v45-toolbar>small{margin-left:0}.v45-toolbar{gap:5px}.v45-banner-actions{width:100%}.v45-banner-actions button{flex:1;min-width:140px;justify-content:center;min-height:44px}.v45-cal-grid button{min-height:40px}.v45-panel .v24-link{min-height:44px}.v45-kpi strong{overflow-wrap:normal}#v24Dashboard .v45-banner{padding:17px}.v45-table td button{min-height:44px}}
 @media(prefers-reduced-motion:reduce){#v24Dashboard button:hover{transform:none}}
+
+/* v45.1 · Un solo encabezado del tablero; conserva captura, cuenta y periodo. */
+main:has(> #dashboard[data-v45="true"]:not([hidden]) .v45-banner){display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:9px}
+main:has(> #dashboard[data-v45="true"]:not([hidden]) .v45-banner)>.heading{grid-column:2;grid-row:1;display:flex;align-items:center;justify-content:flex-end;margin:0;gap:0;min-width:0;padding:0}
+main:has(> #dashboard[data-v45="true"]:not([hidden]) .v45-banner)>.heading>div{display:none}
+main:has(> #dashboard[data-v45="true"]:not([hidden]) .v45-banner)>.heading #newReport{min-height:44px;margin:0;padding:10px 13px;border-radius:9px}
+main:has(> #dashboard[data-v45="true"]:not([hidden]) .v45-banner)>.scope-bar{grid-column:1;grid-row:1;min-width:0;margin:0;padding:6px 10px;gap:8px;flex-wrap:wrap}
+main:has(> #dashboard[data-v45="true"]:not([hidden]) .v45-banner)>.scope-bar>div{display:none}
+main:has(> #dashboard[data-v45="true"]:not([hidden]) .v45-banner)>.scope-bar label{flex:1;min-width:160px;display:flex;gap:6px;align-items:center;font-size:11px}
+main:has(> #dashboard[data-v45="true"]:not([hidden]) .v45-banner)>.scope-bar select{flex:1;min-width:0;max-width:100%;min-height:37px}
+main:has(> #dashboard[data-v45="true"]:not([hidden]) .v45-banner)>.scope-bar button{min-height:37px;font-size:11px}
+main:has(> #dashboard[data-v45="true"]:not([hidden]) .v45-banner)>.period-bar{grid-column:1/-1;grid-row:2;margin:0;padding:6px 10px;gap:9px;min-width:0;flex-wrap:wrap}
+main:has(> #dashboard[data-v45="true"]:not([hidden]) .v45-banner)>.period-bar label{min-width:0}
+main:has(> #dashboard[data-v45="true"]:not([hidden]) .v45-banner)>.period-bar #periodLabel{display:none}
+main:has(> #dashboard[data-v45="true"]:not([hidden]) .v45-banner)>#dashboard{grid-column:1/-1;grid-row:3;min-width:0}
+#v24Dashboard .v45-banner{padding:13px 18px;gap:10px}
+#v24Dashboard .v45-banner h2{font-size:clamp(24px,2.5vw,30px);margin:4px 0 2px}
+#v24Dashboard .v45-banner p{margin:0 0 5px;font-size:12px}
+#v24Dashboard .v45-banner small{font-size:10px}
+#v24Dashboard .v45-toolbar{padding:5px 11px;gap:8px}
+#v24Dashboard .v45-toolbar select{min-height:36px}
+#v24Dashboard .v45-signal{padding:7px 10px}
+#v24Dashboard{gap:9px}
+@media(max-width:760px){
+main:has(> #dashboard[data-v45="true"]:not([hidden]) .v45-banner){grid-template-columns:minmax(0,1fr)}
+main:has(> #dashboard[data-v45="true"]:not([hidden]) .v45-banner)>.heading{grid-row:1;grid-column:1}
+main:has(> #dashboard[data-v45="true"]:not([hidden]) .v45-banner)>.scope-bar{grid-row:2;grid-column:1}
+main:has(> #dashboard[data-v45="true"]:not([hidden]) .v45-banner)>.period-bar{grid-row:3;grid-column:1}
+main:has(> #dashboard[data-v45="true"]:not([hidden]) .v45-banner)>#dashboard{grid-row:4;grid-column:1}
+main:has(> #dashboard[data-v45="true"]:not([hidden]) .v45-banner)>.scope-bar button{min-height:44px;flex:1}
+main:has(> #dashboard[data-v45="true"]:not([hidden]) .v45-banner)>.scope-bar label{min-width:100%}
+#v24Dashboard .v45-toolbar select{min-height:44px}
+}
