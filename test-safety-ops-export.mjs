@@ -43,7 +43,7 @@ const today=Core.today(),past=Core.addDays(today,-12),soon=Core.addDays(today,10
 const controlResult=Core.createControl({
   categoryId:'loto',departmentId:'Mina Norte',supervisor:'Ana Garcia',date:today,
   result:'No cumple',deviation:'Falta candado en fuente de energia',area:'Taller',
-  checkResults:['Cumple','No cumple']
+  checklist:['Cumple','No cumple','Cumple','Cumple','Cumple'].map(result=>({result,note:'Falta candado en fuente de energia',action:'Corregir y verificar',responsible:'Responsable QA',due:soon}))
 },[]);
 assert(controlResult.ok);
 const exposed=['DIAGNOSTICO_FALSO_NO_MEDICO','PACIENTE_FALSO_NO_MEDICO','CURP_FALSA_NO_MEDICA','TELEFONO_FALSO_NO_MEDICO'];
