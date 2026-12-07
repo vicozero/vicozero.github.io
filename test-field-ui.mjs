@@ -3,6 +3,9 @@ const req=createRequire(import.meta.url),PDFLib=req('./assets/pdf-lib.min.js');
 const dom=new JSDOM(fs.readFileSync('index.html','utf8'),{url:'https://vicozero.github.io/?inspeccion=mina',runScripts:'outside-only',pretendToBeVisual:true}),w=dom.window,d=w.document,by=id=>d.getElementById(id),settle=()=>new Promise(r=>setTimeout(r,0));
 w.HTMLDialogElement.prototype.showModal=function(){this.setAttribute('open','')};
 w.HTMLDialogElement.prototype.close=function(){this.removeAttribute('open');this.dispatchEvent(new w.Event('close'))};
+const downloads=[],objects=new Map();
+w.Blob=Blob;w.URL.createObjectURL=blob=>{const url='blob:qa-'+objects.size;objects.set(url,blob);return url};w.URL.revokeObjectURL=()=>{};
+w.HTMLAnchorElement.prototype.click=function(){downloads.push({name:this.download,blob:objects.get(this.href)})};
 w.eval(fs.readFileSync('assets/pdf-lib.min.js','utf8'));w.AUTH={user:{id:'qa',role:'admin',active:true,permissions:{}}};w.SM_SCOPE_ACCOUNT='';
 w.SMFieldWorkspace=()=>({accountId:'qa',scope:w.SM_SCOPE_ACCOUNT,query:by('supervisorFilter')?.value||'',reportsState:'ready',actionsState:'ready',reports:[],actions:[{id:'a',ownerAccountId:'qa',description:'Compromiso QA <script>alert(1)</script>',departmentId:'mina',due:'2026-12-01',status:'Pendiente',priority:'Alta'}]});
 w.SMSafetyOpsUI={state:{accountId:'qa',loaded:true,unavailableCollections:['incidents'],data:{findings:[],criticalControls:[],incidents:[{id:'hidden',description:'no debe verse'}],contractors:[],workPermits:[]}}};
@@ -21,6 +24,11 @@ w.SMSafetyOpsUI.updateContractorValidity=async(...args)=>{w.qaRenewal=args;w.SMS
 click('[data-field-tab="validity"]');click('[data-field-validity-edit="0"]');let form=d.querySelector('.v33-renew');form.elements.expiry.value='2027-12-01';form.elements.reference.value='QA referencia';w.dispatchEvent(new w.Event('sm:executive'));assert(d.querySelector('.v33-renew')===form);
 form.dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));await settle();assert.equal(w.qaRenewal[0],'c');assert.equal(w.qaRenewal[3],'2027-12-01');assert.match(by('v33Status').textContent,/actualizada/);
 click('[data-field-tab="qr"]');const select=by('v33QrDepartment');select.value='mina';select.dispatchEvent(new w.Event('change',{bubbles:true}));assert(d.querySelector('.v33-qr-label svg'));assert.match(d.querySelector('.v33-url').textContent,/inspeccion=mina/);
+click('[data-field-qr="svg"]');assert(downloads.some(d=>d.name.endsWith('.svg')));
+click('[data-field-qr="pdf"]');for(let i=0;i<100&&!downloads.some(d=>d.name.endsWith('.pdf'));i++)await new Promise(r=>setTimeout(r,10));assert(downloads.some(d=>d.name.endsWith('.pdf')));
+assert.equal(Buffer.from(await downloads.find(d=>d.name.endsWith('.pdf')).blob.arrayBuffer()).subarray(0,5).toString(),'%PDF-');
+for(const key of ['validity','calendar','incidents']){click('[data-field-tab="'+key+'"]');click('[data-field-export="'+key+'"]');}
+assert.equal(downloads.filter(d=>d.name.endsWith('.csv')).length,3);
 const bytes=await w.SMFieldUI.exportLabel({id:'mina',name:'Mina'},4);fs.writeFileSync('.qa/v33-labels.pdf',bytes);const pdf=await PDFLib.PDFDocument.load(Buffer.from(bytes));assert.equal(pdf.getPageCount(),1);assert.deepEqual(pdf.getPage(0).getSize(),{width:612,height:792});
 by('v33FieldDialog').close();w.AUTH.user={id:'qa',role:'supervisor',active:true,restrictUnits:true,allowedUnitIds:['taller'],permissions:{dashboard:true,reports:true,edit_reports:false,actions:false}};w.dispatchEvent(new w.Event('sm:auth'));await settle();assert(d.querySelector('[data-field-launch="qr"]').hidden);assert(!d.querySelector('[data-field-deep="open"]'));assert.equal(w.SMFieldUI.open('qr'),false);
 w.AUTH.user.active=false;w.dispatchEvent(new w.Event('sm:auth'));assert(by('v33Operations').hidden);assert(!by('v33FieldDialog').open);
