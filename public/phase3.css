@@ -439,3 +439,63 @@ dialog .editor-footer,dialog .dialog-footer{position:sticky;bottom:0;z-index:7;b
   .v23-search-bar{grid-template-columns:minmax(0,1fr)}
   .v23-quick-grid{grid-template-columns:minmax(0,1fr)}
 }
+
+/* CENTINELA v24 · tablero ejecutivo, datos autorizados y legibles en cualquier pantalla. */
+#dashboard[data-v24="true"] #metrics,#dashboard[data-v24="true"] #kpis,#dashboard[data-v24="true"] .section-heading:has(+ #kpis){display:none!important}
+#dashboard[data-v24="true"]:not([data-v24-reports="true"]) #recent,#dashboard[data-v24="true"]:not([data-v24-reports="true"]) .section-heading:has(+ #recent){display:none!important}
+#appRoot .header-tools .session-timer{flex:0 0 auto;width:auto;min-width:0}
+@media(min-width:801px) and (max-width:1500px){#appRoot .header-tools .session-text{display:none}}
+.v24-dashboard{display:grid;gap:14px;margin:0 0 24px;min-width:0}
+.v24-masthead{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;flex-wrap:wrap;padding:4px 0}
+.v24-masthead h2{font-size:calc(29px * var(--v22-scale));line-height:1.1;letter-spacing:-.035em;margin:6px 0;color:var(--ink)}
+.v24-masthead p,.v24-panel-title p{color:var(--muted);margin:5px 0 0;font-size:var(--v22-small);line-height:1.5}
+.v24-local{border:1px solid var(--line);border-radius:20px;background:var(--surface);color:var(--muted);padding:6px 10px;font-size:var(--v22-small)}
+.v24-dashboard{--v24-tone:var(--muted)}
+.v24-dashboard [data-tone="red"]{--v24-tone:var(--v22-red);--v24-fill:#bb514b}
+.v24-dashboard [data-tone="amber"]{--v24-tone:#a46b13;--v24-fill:#c78e31}
+[data-theme=dark] .v24-dashboard [data-tone="amber"]{--v24-tone:#e5b55c}
+.v24-dashboard [data-tone="green"]{--v24-tone:#26794c;--v24-fill:#319363}
+[data-theme=dark] .v24-dashboard [data-tone="green"]{--v24-tone:#71c897}
+.v24-dashboard [data-tone="blue"]{--v24-tone:var(--v22-blue);--v24-fill:#4e86b6}
+.v24-dashboard [data-tone="gold"]{--v24-tone:var(--accent-text);--v24-fill:#b28b43}
+.v24-dashboard [data-tone="gray"],.v24-dashboard [data-tone="neutral"]{--v24-tone:var(--muted);--v24-fill:#89959a}
+.v24-signal{display:flex;align-items:flex-start;gap:12px;padding:16px;background:var(--surface);border:1px solid var(--line);border-left:5px solid var(--v24-tone);border-radius:13px;min-width:0}
+.v24-signal-dot{width:14px;height:14px;border-radius:50%;background:var(--v24-tone);flex:none;margin:4px 0 0;box-shadow:0 0 0 5px color-mix(in srgb,var(--v24-tone) 15%,transparent)}
+.v24-eyebrow{font-size:10px;font-weight:800;letter-spacing:.12em;color:var(--v24-tone);display:block;margin-bottom:4px}
+.v24-signal strong{font-size:calc(18px * var(--v22-scale));color:var(--ink);line-height:1.2}
+.v24-signal p{color:var(--muted);font-size:var(--v22-small);line-height:1.5;margin:6px 0 0}
+.v24-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.v24-metric,.v24-panel{border:1px solid var(--line);background:var(--surface);border-radius:13px;padding:var(--v22-pad);min-width:0;box-shadow:0 4px 14px #00000007}
+.v24-metric{display:flex;flex-direction:column;gap:8px;border-top:3px solid var(--v24-tone)}
+.v24-metric>span{font-size:var(--v22-small);font-weight:700;color:var(--muted)}
+.v24-metric>strong{font-size:clamp(23px,calc(30px * var(--v22-scale)),37px);line-height:1.1;letter-spacing:-.035em;color:var(--ink);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.v24-metric>small{font-size:var(--v22-small);line-height:1.45;color:var(--muted);flex:1}
+.v24-link{display:inline-flex;align-items:center;justify-content:flex-start;align-self:flex-start;padding:6px 0;min-height:30px;border:0;background:none;color:var(--accent-text);font-weight:700;font-size:var(--v22-small);text-align:left;cursor:pointer}
+.v24-link:hover{text-decoration:underline}
+.v24-link:focus-visible{outline:2px solid var(--gold);outline-offset:3px;border-radius:4px}
+.v24-grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:12px;align-items:start}
+.v24-stack,.v24-goals{display:grid;gap:12px;min-width:0}
+.v24-panel-title{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:16px}
+.v24-panel-title h3{font-size:calc(17px * var(--v22-scale));margin:0;color:var(--ink)}
+.v24-goals{gap:14px}
+.v24-goal,.v24-bar-row{display:grid;gap:6px;min-width:0}
+.v24-goal>div:first-child,.v24-bar-row>div:first-child{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;font-size:var(--v22-small);color:var(--ink)}
+.v24-goal strong,.v24-bar-row strong{font-variant-numeric:tabular-nums;flex-shrink:0}
+.v24-goal small{font-size:var(--v22-small);color:var(--muted)}
+.v24-bar-row{margin-bottom:10px}
+.v24-bar-row:last-child{margin-bottom:0}
+.v24-bar-track{height:9px;overflow:hidden;background:var(--surface-soft);border:1px solid var(--line);border-radius:99px}
+.v24-bar-track i{display:block;height:100%;background:var(--v24-fill,#b28b43);border-radius:99px;transition:width 160ms ease-out}
+.v24-empty{font-size:var(--v22-small);color:var(--muted);line-height:1.55;margin:10px 0}
+.v24-deadline-list{display:grid;gap:8px}
+.v24-deadline{display:grid;grid-template-columns:minmax(0,1fr) minmax(88px,auto);gap:12px;padding:12px;background:var(--surface-soft);border:1px solid var(--line);border-left:3px solid var(--v24-tone);border-radius:10px}
+.v24-deadline>div{display:grid;gap:4px;align-content:start;min-width:0;overflow-wrap:anywhere}
+.v24-deadline>div:last-child{text-align:right}
+.v24-deadline strong,.v24-deadline span{color:var(--ink);font-size:var(--v22-small)}
+.v24-deadline small{color:var(--muted);font-size:var(--v22-small)}
+.v24-deadline .v24-due{color:var(--v24-tone);font-weight:800;font-variant-numeric:tabular-nums}
+.v24-source-note{font-size:var(--v22-small);color:var(--muted);margin:0;line-height:1.55}
+@media(max-width:1150px){.v24-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:800px){.v24-grid{grid-template-columns:minmax(0,1fr)}.v24-masthead h2{font-size:calc(24px * var(--v22-scale))}.v24-link{min-height:44px}.v24-metric{padding:12px}}
+@media(max-width:350px){.v24-metrics{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){.v24-bar-track i{transition:none}}
