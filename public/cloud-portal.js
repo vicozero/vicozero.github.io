@@ -250,6 +250,7 @@ export async function connectPortal(app,user,perms,database=null){
        if(method!=='POST')return response({error:'Método no permitido.'},405);
        if(!me.permissions.send_notices&&!isAdmin)return response({error:'No tienes permiso para enviar avisos.'},403);
        const targets=[...new Set(Array.isArray(body.toAccountIds)?body.toAccountIds:[])];
+       if(body.type==='Entrega de turno'&&(targets.length!==1||targets[0]===me.id))throw Error('La entrega requiere un único receptor activo distinto de quien envía.');
        const recipients=await currentDirectory();
        if(!targets.length||targets.length>300||targets.some(id=>!recipients.some(p=>p.id===id)))throw Error('Selecciona destinatarios activos válidos.');
        if(typeof body.text!=='string'||!body.text.trim()||body.text.length>5000)throw Error('Escribe un aviso de hasta 5000 caracteres.');
