@@ -160,6 +160,7 @@ export async function connectPortal(app,user,perms,database=null){
        const reference=doc(db,collectionName,recordId);
        const saved=await runTransaction(db,async tx=>{
          const prior=await tx.get(reference),old=prior.exists()?prior.data():null;
+         if(collectionName==='contractors'&&old&&(opsRecord.revision||0)!==(old.revision||0))throw Error('El contratista cambió en otra sesión. Actualiza antes de guardar.');
          if(!isAdmin&&((old&&!owns(old))||!unitAllowed(opsRecord)||(old&&!unitAllowed(old))))throw Error('No tienes acceso a este registro o departamento.');
          const now=serverTimestamp();
          const resolvedDepartment=opsRecord.departmentId?(departmentId(opsRecord.departmentId)||String(opsRecord.departmentId)):departmentOf(opsRecord);
