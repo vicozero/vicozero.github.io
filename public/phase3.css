@@ -564,3 +564,8 @@ dialog .editor-footer,dialog .dialog-footer{position:sticky;bottom:0;z-index:7;b
 @media(max-width:600px){.v28-presentation-body{padding:0 10px 14px}.v28-slide-controls>button{padding:8px;min-height:44px}.v28-slide-controls>strong{font-size:11px}}
 .v26-recurrence{display:flex;gap:8px;justify-content:space-between;align-items:center;padding:7px 0;border-bottom:1px solid var(--line);font-size:var(--v22-small);overflow-wrap:anywhere}
 @media(min-width:1000px){.v25-mast-actions{flex-direction:row;flex-wrap:wrap;justify-content:flex-end;max-width:640px;align-items:center}.v25-mast-actions>.v24-local{flex-basis:100%;text-align:right}}
+/* v28.1: flex/grid children never widen the modal on narrow screens.
+   The table retains intentional horizontal scrolling inside its wrapper. */
+.v26-center-body{grid-template-columns:minmax(0,1fr);max-width:100%}
+.v26-center-body>div,.v26-center-body>p,#v26CenterTable,.v26-table-wrap{min-width:0;max-width:100%}
+.v26-table-wrap{width:100%}
