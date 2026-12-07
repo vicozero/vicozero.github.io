@@ -59,7 +59,7 @@ for(const definition of w.SAFETY.types){
  assert($('editor').open,definition.id+' reabre su borrador');
  if(['area','veo'].includes(definition.id))assert.equal(form.querySelectorAll('[name^="check-"]').length,record.checks.length,'Plantilla y respuestas sobreviven a la reapertura');
  assert(form.checkValidity(),definition.id+': validación nativa de '+[...form.elements].filter(control=>control.validity&&!control.validity.valid).map(control=>control.name+': '+control.validationMessage).join(', '));
- form.dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));
+ $('finish').click();
  await wait(()=>saved.get(record.id).status==='Finalizado'&&form.elements.supervisor.disabled,definition.id+' finaliza');
  $('reopen').click();await wait(()=>saved.get(record.id).status==='Borrador'&&!form.elements.supervisor.disabled,definition.id+' reabre finalizado');
  form.elements.observations.value='Edición conservada';$('saveDraft').click();
