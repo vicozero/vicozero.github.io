@@ -17,3 +17,23 @@ for(const blocked of [false,true]){
  dom.window.close();
 }
 console.log('Autenticación: botón día/noche cambia una vez y funciona incluso con almacenamiento deshabilitado: OK');
+
+
+// El cierre de perfil nunca debe enviar el formulario ni actualizar credenciales.
+{
+ const dom=new JSDOM('<div id="accessScreen"><div class="access-card"></div></div><div id="appRoot" hidden><div class="header-tools"></div></div><div id="toast"></div>',{url:'https://test.local',runScripts:'outside-only'}),w=dom.window;
+ w.initializeApp=()=>({});w.getAuth=()=>({});w.onAuthStateChanged=()=>{};w.setPersistence=()=>Promise.resolve();w.browserLocalPersistence={};
+ w.HTMLDialogElement.prototype.showModal=function(){this.open=true};w.HTMLDialogElement.prototype.close=function(){this.open=false};
+ w.eval(fs.readFileSync('firebase-auth.js','utf8').replace(/^import .*;\r?\n/gm,''));
+ w.eval("mountProfile({uid:'qa-profile',email:'qa@example.test',displayName:'QA'})");
+ const dialog=w.document.getElementById('profileDialog'),form=w.document.getElementById('profileForm');
+ let submissions=0;form.addEventListener('submit',e=>{submissions++;e.preventDefault()});
+ w.document.getElementById('profileSettings').click();assert(dialog.open);
+ form.elements.name.value='No guardar';
+ const close=dialog.querySelector('.dialog-top .close');assert.equal(close.type,'button');close.click();
+ assert(!dialog.open);assert.equal(submissions,0);
+ w.document.getElementById('profileSettings').click();w.document.getElementById('closeProfile').click();
+ assert(!dialog.open);assert.equal(submissions,0);
+ dom.window.close();
+}
+console.log('Perfil: la X y Cancelar cierran sin guardar el formulario: OK');
