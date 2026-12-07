@@ -20,6 +20,11 @@ try{
  assert.equal(w.document.body.dataset.view,'trainingSuite');assert(!w.document.getElementById('trainingSuite').hidden);
  w.document.getElementById('talkRefresh').click();await settle();assert(!w.document.getElementById('trainingSuite').hidden);
  assert.equal(w.document.querySelectorAll('[data-talk-edit]').length,52);
+ const tab=name=>w.document.getElementById('talkTab'+name);
+ tab('Calendar').click();assert(!w.document.getElementById('talkPaneCalendar').hidden);assert(w.document.getElementById('talkPaneTopics').hidden);
+ tab('Calendar').dispatchEvent(new w.KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));assert.equal(tab('Sessions').getAttribute('aria-selected'),'true');
+ tab('Topics').click();const months=w.document.getElementById('talkTopicMonth');months.value='ENERO';months.dispatchEvent(new w.Event('change'));assert.equal(w.document.querySelectorAll('[data-talk-edit]').length,topics.filter(t=>t.month==='ENERO').length);
+ const query=w.document.getElementById('talkQuery');query.value='xxxxxxxx-99';query.dispatchEvent(new w.Event('input'));assert(w.document.querySelector('[data-talk-reset]'));w.document.querySelector('[data-talk-reset]').click();assert.equal(w.document.querySelectorAll('[data-talk-edit]').length,52);
  let downloaded;w.HTMLAnchorElement.prototype.click=function(){downloaded={name:this.download,url:this.href}};
  w.document.getElementById('talkExport').click();assert(downloaded.name.endsWith('.csv'));
  const csv=await fetch(downloaded.url).then(r=>r.text());assert(csv.includes(topics[0].id));
@@ -29,9 +34,9 @@ try{
  for(const key of ['objective','introduction','development','criticalPoints','reviewQuestions'])form.elements[key].value='Contenido aislado de prueba';form.elements.status.value='Aprobado';await submit(form);
  assert.equal(memory.talk_topics[0].status,'Aprobado');
  w.document.querySelector('[data-talk-schedule="'+id+'"]').click();form=w.document.querySelector('dialog form');form.elements.department.value='QA';form.elements.place.value='Área QA';await submit(form);
- assert.equal(memory.talk_schedules.length,1);
+ assert.equal(memory.talk_schedules.length,1);assert.equal(tab('Calendar').getAttribute('aria-selected'),'true');
  w.document.querySelector('[data-talk-attendance]').click();form=w.document.querySelector('dialog form');form.elements.attendees.value='worker | Persona QA | QA | Operación';await submit(form);
- assert.equal(memory.talk_sessions.length,1);assert.equal(memory.talk_sessions[0].attendees[0].personId,'worker');
+ assert.equal(memory.talk_sessions.length,1);assert.equal(tab('Sessions').getAttribute('aria-selected'),'true');assert.equal(memory.talk_sessions[0].attendees[0].personId,'worker');
  w.document.querySelector('[data-talk-report]').click();await settle();w.document.querySelector('[data-talk-report]').click();await settle();
  assert.equal(reports.size,1);assert.equal([...reports.values()][0].status,'Borrador');
  w.document.body.dataset.view='notices';await settle();assert(w.document.getElementById('trainingSuite').hidden);

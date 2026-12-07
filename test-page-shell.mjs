@@ -164,10 +164,10 @@ for(const name of ['index.html','biblioteca-nom.html']){
  page.window.close();
 }
 const library=new JSDOM(fs.readFileSync('biblioteca-nom.html','utf8'),{url:'https://qa.invalid/',runScripts:'outside-only'}),l=library.window;
-l.searchStandards=searchStandards;l.officialSource=officialSource;l.fetch=async()=>({ok:true,json:async()=>JSON.parse(fs.readFileSync('normative-catalog.json','utf8'))});
+l.mountNomCatalog=(await import('./normative-library.js')).mountNomCatalog;l.searchStandards=searchStandards;l.officialSource=officialSource;l.fetch=async()=>({ok:true,json:async()=>JSON.parse(fs.readFileSync('normative-catalog.json','utf8'))});
 l.eval(fs.readFileSync('library-page.js','utf8').replace(/^import .*;\r?\n/,'').replace('await load();','window.ready=load();'));await l.ready;
 assert.equal(l.document.querySelectorAll('[data-id]').length,44);
-l.document.querySelector('[data-id="NOM-004-STPS-1999"]').click();assert(l.document.getElementById('nomDetail').textContent.includes('Pendiente de verificar'));
+l.document.querySelector('[data-id="NOM-004-STPS-1999"]').click();assert(l.document.getElementById('nomDetail').textContent.includes('Pendiente de verificar'));l.document.querySelector('#nomDetail .close').click();
 const theme=l.document.getElementById('libraryTheme');theme.click();assert.equal(l.document.documentElement.dataset.theme,'dark');assert.equal(l.localStorage.getItem('sm-theme'),'dark');theme.click();assert.equal(l.document.documentElement.dataset.theme,'light');
 const search=l.document.getElementById('nomSearch');search.value='soldadura';search.dispatchEvent(new l.Event('input'));assert(l.document.getElementById('nomList').textContent.includes('NOM-027-STPS'));
 assert.deepEqual(errors,[]);dom.window.close();library.window.close();

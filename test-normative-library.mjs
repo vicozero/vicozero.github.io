@@ -19,7 +19,13 @@ try{
  assert(w.document.getElementById('nomResults').textContent.includes('NOM-027'));
  w.document.querySelector('[data-nom-detail]').click();
  assert(!w.document.getElementById('normativeLibrary').hidden,'consultar una ficha no debe cerrar el módulo');
- assert(w.document.getElementById('nomDetails').querySelector('h3'));
+ const ficha=w.document.getElementById('nomDetails');assert(ficha.open&&ficha.querySelector('h3'));
+ assert([...ficha.querySelectorAll('a')].some(a=>a.href.includes('/assets/nom-pdfs/')));
+ assert([...ficha.querySelectorAll('a')].some(a=>a.href.includes('stps.gob.mx')));
+ ficha.querySelector('[data-resource-close]').click();assert(!w.document.getElementById('nomDetails'));
+ search.value='sin-coincidencias-999';search.dispatchEvent(new w.Event('input'));
+ assert(w.document.querySelector('[data-nom-reset]'));w.document.querySelector('[data-nom-reset]').click();
+ assert.equal(search.value,'');assert.equal(w.document.querySelectorAll('[data-nom-detail]').length,44);
  w.document.body.dataset.view='notices';await new Promise(r=>setTimeout(r,0));assert(w.document.getElementById('normativeLibrary').hidden,'la navegación programática debe cerrar la biblioteca');
  w.document.querySelector('[data-normative-view]').click();
  w.document.querySelector('button[data-view]').click();assert(w.document.getElementById('normativeLibrary').hidden);
