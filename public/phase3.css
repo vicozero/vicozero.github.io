@@ -832,3 +832,12 @@ main:has(> #dashboard[data-v45="true"]:not([hidden]) .v45-banner)>.scope-bar lab
 @media(min-width:801px){body.sidebar-collapsed #appRoot #sidebar .v22-nav-items :is(button,a){padding:6px 0}body.sidebar-collapsed #appRoot #sidebar .v22-nav-items :is(button,a)>svg.v48-icon{width:34px;height:34px;flex-basis:34px}}
 @media(max-width:800px){#appRoot .v22-nav-items :is(button,a){min-height:44px}#appRoot .v48-icon{flex-shrink:0}#appRoot .v45-kpi-icon{width:30px;height:30px}#appRoot .v45-kpi-icon svg.v48-icon{width:19px;height:19px}}
 @media(prefers-reduced-motion:reduce){#appRoot #sidebar .v48-icon{transition:none}}
+/* Los SVG son decorativos: un clic sobre ellos llega al botón original. */
+.v48-icon{pointer-events:none}
+/* Mantener el encabezado compacto sin sacrificar el tamaño táctil móvil. */
+@media(min-width:1150px){
+ #appRoot .header-tools{gap:5px}
+ #appRoot .header-tools > :is(.v22-tool,.theme-button,.notice-button){padding-inline:7px;gap:5px}
+ #appRoot .header-tools > :is(button,a)>.v48-icon{width:17px;height:17px}
+ #appRoot .header-tools > .sign-out{padding-left:7px;gap:5px}
+}
