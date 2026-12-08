@@ -413,5 +413,6 @@ body[data-view="opsIncidents"] main>.scope-bar,body[data-view="opsIncidents"] ma
 #appRoot :is(#opsPermits,#opsContractors,#opsControls) .v47-record-summary{gap:8px;padding:10px}
 #appRoot :is(#opsPermits,#opsContractors,#opsControls) .v47-record-title{flex:1 1 150px}
 #appRoot #opsControls .cc-overview{grid-template-columns:repeat(2,minmax(0,1fr))}
-#appRoot #opsControls .cc-kpi:last-child{grid-column:1/-1}
+#appRoot #opsControls .cc-kpi:first-child{grid-column:1/-1}
+#appRoot #opsControls .cc-kpi:last-child{grid-column:auto}
 }
