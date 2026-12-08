@@ -325,3 +325,93 @@ body[data-view="opsIncidents"] main>.scope-bar,body[data-view="opsIncidents"] ma
 #appRoot #opsIncidents .v46-record-open{margin-left:0}
 #appRoot #opsIncidents .v46-investigation-button{width:100%;justify-self:stretch}
 }
+
+/* v47 · operación crítica: captura de ancho completo, fichas y navegación local. */
+#appRoot :is(#opsPermits,#opsContractors,#opsControls){--v47-blue:#225b9b;--v47-green:#14723f;--v47-red:#b52e37;--v47-amber:#966110;--v47-tone:var(--v47-blue)}
+[data-theme="dark"] #appRoot :is(#opsPermits,#opsContractors,#opsControls){--v47-blue:#88bafa;--v47-green:#7bd7a0;--v47-red:#f3948d;--v47-amber:#ebc276}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) [data-tone="blue"]{--v47-tone:var(--v47-blue)}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) [data-tone="green"]{--v47-tone:var(--v47-green)}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) [data-tone="red"]{--v47-tone:var(--v47-red)}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) [data-tone="amber"]{--v47-tone:var(--v47-amber)}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) [data-tone="neutral"]{--v47-tone:var(--muted)}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) :is(.v42-workbench,.cc-workbench,.v47-capture,.v47-history,.cc-section,.cc-assessment,#opsControlChecklist,.v47-record>.ops-record){display:grid;grid-template-columns:minmax(0,1fr);grid-auto-flow:row;grid-auto-columns:minmax(0,1fr);align-items:start;align-content:start;gap:12px;min-width:0;max-width:100%;height:auto;min-height:0}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) :is(.v47-capture,.v47-history,.cc-section)>*{grid-column:1/-1;min-width:0;max-width:100%}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) :is(.v42-workbench>[hidden],.cc-workbench>[hidden],.v47-record[hidden],.v47-empty[hidden],.cc-form [hidden]){display:none!important}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) .v47-capture{width:100%;margin:0}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) .v47-history,#appRoot :is(#opsPermits,#opsContractors) .v47-capture{width:100%;padding:clamp(11px,1.6vw,19px);border:1px solid var(--line);border-radius:14px;background:var(--surface);margin:0}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) .v47-title{display:block;padding:14px 16px;border-radius:11px;background:linear-gradient(115deg,#142d47,#244b6d);color:#fff;min-width:0;overflow-wrap:anywhere}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) .v47-title h3{margin:5px 0 4px;color:#fff;font-size:clamp(17px,1.7vw,22px);font-weight:800;letter-spacing:-.025em}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) .v47-title p{margin:0;color:#d3e2ee;font-size:12px;line-height:1.45}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) .v47-title span{font-size:10px;letter-spacing:.15em;font-weight:800;color:#ebc575}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) .v47-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin:0 0 11px}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) .v47-metrics article{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:3px 8px;min-width:0;background:linear-gradient(125deg,color-mix(in srgb,var(--v47-tone) 7%,var(--surface)),var(--surface) 80%);border:1px solid var(--line);border-left:3px solid var(--v47-tone);border-radius:11px;padding:10px 12px}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) .v47-metrics article span{font-size:11px;line-height:1.35;font-weight:750;color:var(--ink);overflow-wrap:anywhere}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) .v47-metrics article strong{grid-column:2;grid-row:1/3;font-size:23px;line-height:1;font-weight:850;color:var(--v47-tone);font-variant-numeric:tabular-nums}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) .v47-metrics article small{font-size:10px;line-height:1.35;color:var(--muted);overflow-wrap:anywhere}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) :is(.v42-tabs,.cc-tabs){margin-bottom:10px;padding:5px;gap:5px}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) :is(.v42-tabs,.cc-tabs) button{flex:1 1 160px;min-height:44px;border-radius:8px;white-space:normal}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) :is(.v42-tabs,.cc-tabs) button[aria-selected="true"]{border:1px solid var(--gold);border-bottom:3px solid var(--gold);background:var(--accent-soft,var(--surface));color:var(--ink)}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) .v47-block{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:14px;background:var(--surface-soft,var(--surface));border:1px solid var(--line);border-radius:11px;min-width:0}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) .v47-heading{display:flex;align-items:flex-start;gap:9px;min-width:0}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) .v47-heading>div{min-width:0}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) .v47-heading h4{margin:0 0 3px;font-size:14px;line-height:1.3;font-weight:800;color:var(--ink)}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) .v47-heading p{margin:0;color:var(--muted);font-size:12px;line-height:1.4}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) :is(.v47-heading>span,.cc-step){display:grid;place-items:center;min-width:30px;height:30px;padding:0 7px;border-radius:8px;background:color-mix(in srgb,var(--v47-blue) 13%,var(--surface));color:var(--v47-blue);font-size:12px;font-weight:850;flex-shrink:0}
+#appRoot #opsControls .cc-general .cc-step{display:inline-grid}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) :is(.v47-fields,.cc-form-grid,.v40-check-grid){display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:start;gap:11px 12px;min-width:0}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) .v47-half{grid-column:span 2}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) :is(.v47-capture,.v47-history,.v42-config) label{display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:6px;min-width:0;color:var(--ink);font-size:12px;line-height:1.4;font-weight:700;text-transform:none;letter-spacing:normal}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) :is(input,select,textarea):not([type="checkbox"]):not([type="radio"]){width:100%;min-width:0;max-width:100%;min-height:44px;padding:10px 11px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--ink);font-size:13px;line-height:1.4;box-sizing:border-box}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) textarea{min-height:78px;resize:vertical}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) :is(input,textarea)::placeholder{color:var(--muted);opacity:.85}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) .v47-notice{border:1px solid var(--line);border-left:3px solid var(--v47-amber);border-radius:8px;padding:11px 12px;background:color-mix(in srgb,var(--v47-amber) 7%,var(--surface));color:var(--ink);line-height:1.5;margin:0;overflow-wrap:anywhere}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) .v47-footer{display:flex;justify-content:flex-end;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 0 0;border-top:1px solid var(--line);min-width:0}
+#appRoot #opsControls .cc-actionbar.v47-footer{justify-content:space-between;padding:13px}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) .v47-buttons{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;min-width:0}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) :is(.v47-buttons button,.v47-history button){min-height:44px;border-radius:9px;font-size:12px;font-weight:750;white-space:normal;max-width:100%;line-height:1.4}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) .v47-buttons .primary{background:#bd984d;color:#142333;padding-inline:17px;box-shadow:0 4px 12px #00000013}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) .v47-buttons .primary:hover{filter:brightness(1.08)}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) .v47-history-toolbar{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto;gap:9px;align-items:end;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--surface-soft);min-width:0}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) .v47-count{margin:0;color:var(--muted);font-size:12px}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) :is(#opsPermitsList,#opsContractorsList,#opsControlsList){display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-width:0}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) .v47-empty{display:grid;gap:6px;text-align:center;padding:24px 15px;border:1px dashed var(--line);border-radius:11px;color:var(--muted);background:var(--surface-soft);line-height:1.5;min-width:0;margin:0}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) .v47-empty strong{color:var(--ink);font-size:15px}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) .v47-empty p{margin:0;font-size:12px}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) .v47-record{border:1px solid var(--line);border-radius:11px;background:var(--surface);min-width:0;overflow:hidden}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) .v47-record[open]{border-color:color-mix(in srgb,var(--v47-blue) 40%,var(--line))}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) .v47-record-summary{display:flex;align-items:center;gap:10px;padding:13px;min-width:0;cursor:pointer;list-style:none;flex-wrap:wrap;background:var(--surface-soft)}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) .v47-record-summary::-webkit-details-marker{display:none}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) .v47-record-summary:hover{background:color-mix(in srgb,var(--v47-blue) 5%,var(--surface))}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) .v47-record-icon{display:grid;place-items:center;width:34px;height:34px;border-radius:9px;background:color-mix(in srgb,var(--v47-tone) 12%,var(--surface));color:var(--v47-tone);font-size:19px;font-weight:850;flex-shrink:0}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) .v47-record-title{display:grid;gap:4px;flex:1 1 210px;min-width:0}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) .v47-record-title strong{font-size:13px;color:var(--ink);line-height:1.4;overflow-wrap:anywhere}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) .v47-record-title small{font-size:11px;color:var(--muted);line-height:1.4;overflow-wrap:anywhere}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) .v47-badge{font-size:11px;font-weight:750;padding:4px 8px;border-radius:6px;background:color-mix(in srgb,var(--v47-tone) 12%,var(--surface));color:var(--v47-tone);border:1px solid color-mix(in srgb,var(--v47-tone) 18%,var(--line));max-width:100%;overflow-wrap:anywhere}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) .v47-open{font-size:11px;font-weight:750;color:var(--v47-blue);margin-left:auto;white-space:nowrap}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) .v47-record>.ops-record{padding:13px;margin:0;border:0;border-top:1px solid var(--line);border-radius:0;background:var(--surface);overflow-wrap:anywhere}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) .v47-record>.ops-record p{margin:0;line-height:1.5}
+#appRoot #opsPermits .ops-permit-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:end;margin:0}
+#appRoot #opsPermits .ops-permit-actions [data-permit-submit],#appRoot #opsPermits .ops-permit-actions [data-permit-close]{grid-column:1/-1}
+#appRoot #opsControls .cc-section-title{margin:0}
+#appRoot #opsControls .cc-assessment{margin:0}
+#appRoot #opsControls .cc-form .cc-general:not([open]){display:block}
+#appRoot #opsControls .v40-control-check{min-width:0;width:100%;box-sizing:border-box}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) :is(button,input,select,textarea,summary):focus-visible{outline:2px solid var(--v47-blue);outline-offset:2px}
+@media(max-width:1150px){#appRoot :is(#opsPermits,#opsContractors,#opsControls) :is(.v47-fields,.cc-form-grid,.v40-check-grid){grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:900px){#appRoot :is(#opsPermits,#opsContractors,#opsControls) .v47-history-toolbar{grid-template-columns:repeat(2,minmax(0,1fr))}#appRoot :is(#opsPermits,#opsContractors,#opsControls) .v47-history-toolbar>label:first-child{grid-column:1/-1}}
+@media(max-width:680px){
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) :is(.v47-fields,.cc-form-grid,.v40-check-grid,.v47-history-toolbar,.ops-permit-actions){grid-template-columns:minmax(0,1fr)}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) :is(.v47-half,.cc-category,.cc-wide){grid-column:1/-1}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) .v47-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) .v47-metrics article{padding:9px 8px;column-gap:5px}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) .v47-metrics article strong{font-size:20px}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) .v47-block{padding:10px}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) :is(input,select,textarea):not([type="checkbox"]):not([type="radio"]){font-size:16px}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) .v47-buttons{width:100%;justify-content:stretch}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) .v47-buttons button{flex:1 1 130px}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) .v47-buttons .primary{flex:1 1 100%}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) .v47-record-summary{gap:8px;padding:10px}
+#appRoot :is(#opsPermits,#opsContractors,#opsControls) .v47-record-title{flex:1 1 150px}
+#appRoot #opsControls .cc-overview{grid-template-columns:repeat(2,minmax(0,1fr))}
+#appRoot #opsControls .cc-kpi:last-child{grid-column:1/-1}
+}
