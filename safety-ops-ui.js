@@ -67,6 +67,8 @@
     messages: {},
     controlPanel: 'capture',
     workbenchPanels: {},
+    v47Filters: {},
+    v47Open: {},
     incidentOpen: '',
     incidentFilters: {query:'',severity:'',status:''},
     authorizers: [],
@@ -179,7 +181,7 @@
     if (!global.AUTH?.user) { state.loaded = false; return state.data; }
     const accountId=actorId(); const payload = await fetchOps();
     if(!accountId||actorId()!==accountId)return emptyData();
-    if(state.accountId!==accountId){state.incidentOpen='';state.incidentFilters=incidentFilters();}
+    if(state.accountId!==accountId){state.incidentOpen='';state.incidentFilters=incidentFilters();state.v47Filters={};state.v47Open={};}
     state.accountId=accountId;
     state.data = emptyData();
     state.unavailableCollections = list(payload.unavailableCollections);
@@ -329,9 +331,9 @@
       if(!['capture','history'].includes(panel)||!canOperate())return;
       state.controlPanel=panel;
       by('ccCapturePanel').hidden=panel!=='capture';by('ccHistoryPanel').hidden=panel!=='history';
-      body.querySelectorAll('[data-cc-panel]').forEach(button=>button.setAttribute('aria-selected',String(button.dataset.ccPanel===panel)));
+      body.querySelectorAll('[data-cc-panel]').forEach(button=>{const selected=button.dataset.ccPanel===panel;button.setAttribute('aria-selected',String(selected));button.tabIndex=selected?0:-1;});
     };
-    body.querySelectorAll('[data-cc-panel]').forEach(button=>button.addEventListener('click',()=>switchPanel(button.dataset.ccPanel)));
+    body.querySelectorAll('[data-cc-panel]').forEach(button=>{button.tabIndex=button.getAttribute('aria-selected')==='true'?0:-1;button.addEventListener('click',()=>switchPanel(button.dataset.ccPanel));button.addEventListener('keydown',event=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();const next=event.key==='Home'?'capture':event.key==='End'?'history':button.dataset.ccPanel==='capture'?'history':'capture';switchPanel(next);by(next==='capture'?'ccCaptureTab':'ccHistoryTab')?.focus();});});
     const categorySelect = by('opsControlCategory');
     categorySelect?.addEventListener('change', () => {
       const box=by('opsControlChecklist');if(box)box.innerHTML=checklistMarkup(C.categoryById(formValue(form,'categoryId')));controlPreview(form);
@@ -359,7 +361,7 @@
         const outcome=C.createControl(data,state.data.criticalControls);if(!outcome.ok)throw Error(outcome.errors.join('; '));
         const saved=await saveRecord('criticalControls',outcome.record);
         if(actorId()!==acct)return;upsert('criticalControls',saved);
-        state.controlPanel='history';setStatus('opsControls','opsControlState',saved.status==='No cumple'?`Control ${saved.folio} registrado. Alerta generada: requiere verificación documentada.`:`Control ${saved.folio} registrado.`);render();
+        state.controlPanel='history';state.v47Open.opsControls=saved.id;delete state.v47Filters.opsControls;setStatus('opsControls','opsControlState',saved.status==='No cumple'?`Control ${saved.folio} registrado. Alerta generada: requiere verificación documentada.`:`Control ${saved.folio} registrado.`);render();
       }catch(error){setStatus('opsControls','opsControlState',error.message)}finally{busy=false;submit.disabled=false}
     });
     body.querySelectorAll('[data-control-commit]').forEach(button=>button.addEventListener('click',()=>{
@@ -615,7 +617,7 @@
 
   function permitsMarkup() {
     const departments = list(global.SM_DEPARTMENTS);
-    return `<div class="advanced-panel report-card">
+    return `<div class="advanced-panel report-card v47-authorizer-config">
       <h3>Personal competente designado</h3>
       <label>Ids de cuenta autorizados (separados por coma)<input id="opsAuthorizers" value="${esc(state.authorizers.join(', '))}" placeholder="Vacío = nadie puede autorizar"></label>
       <p class="muted">Identificadores de las cuentas competentes designadas en esta sesión. Si la lista está vacía, no se puede autorizar.</p>
@@ -697,7 +699,7 @@
         const saved = await saveRecord('workPermits', outcome.record);
         upsert('workPermits', saved);
         setStatus('opsPermits', 'opsPermitState', `Permiso ${saved.folio} registrado como borrador. constancia de revisión — no firma electrónica.`);
-        state.workbenchPanels.opsPermits = 'history';
+        state.workbenchPanels.opsPermits = 'history';state.v47Open.opsPermits=saved.id;delete state.v47Filters.opsPermits;
         render();
       } catch (error) { setStatus('opsPermits', 'opsPermitState', error.message); }
     });
@@ -708,6 +710,7 @@
       try {
         const saved = await saveRecord('workPermits', outcome.record);
         upsert('workPermits', saved);
+        state.v47Open.opsPermits=saved.id;
         setStatus('opsPermits', 'opsPermitState', message(saved));
         render();
       } catch (error) { setStatus('opsPermits', 'opsPermitState', error.message); }
@@ -808,7 +811,7 @@
         const saved = await saveRecord('contractors', outcome.record);
         upsert('contractors', saved);
         setStatus('opsContractors', 'opsContractorState', `Contratista ${saved.name} registrado.`);
-        state.workbenchPanels.opsContractors = 'history';
+        state.workbenchPanels.opsContractors = 'history';state.v47Open.opsContractors=saved.id;delete state.v47Filters.opsContractors;
         render();
       } catch (error) { setStatus('opsContractors', 'opsContractorState', error.message); }
     });
@@ -988,6 +991,137 @@
     select(state.workbenchPanels[view] || 'capture');
   }
 
+  /* ---------------- v47 · mesas de trabajo de operación crítica ---------------- */
+  const v47Views = {
+    opsPermits: {collection:'workPermits',form:'opsPermitForm',list:'opsPermitsList',capture:'Nuevo permiso de trabajo',history:'Permisos registrados',description:'Identifica el trabajo, sus riesgos y la vigencia. El registro inicia como borrador.',historyHint:'Consulta cada ficha, revisa su vigencia y realiza las transiciones permitidas.',icon:'▣',status:r=>permitDisplay(r).label,tone:r=>permitDisplay(r).light,title:r=>[r.folio||r.id,r.activity].filter(Boolean).join(' · '),meta:r=>[r.departmentId,r.location,r.responsible,r.validUntil].filter(Boolean).join(' · ')},
+    opsContractors: {collection:'contractors',form:'opsContractorForm',list:'opsContractorsList',capture:'Registrar contratista',history:'Contratistas registrados',description:'Organiza la identificación, el personal, las competencias y los documentos.',historyHint:'Consulta documentos, capacitaciones y vigencias de cada empresa.',icon:'♙',status:r=>r.status||'Sin estado',tone:r=>lightFor(r.status),title:r=>[r.name,r.identifier].filter(Boolean).join(' · '),meta:r=>[r.departmentId,r.responsible].filter(Boolean).join(' · ')},
+    opsControls: {collection:'criticalControls',form:'opsControlsForm',list:'opsControlsList',capture:'Nueva evaluación de control crítico',history:'Controles registrados',description:'Completa cada requisito y documenta las desviaciones antes de guardar.',historyHint:'Consulta cada evaluación, sus evidencias y acciones de verificación.',icon:'◈',status:r=>r.status||'Sin estado',tone:r=>lightFor(r.status),title:r=>[r.folio||r.id,r.categoryName].filter(Boolean).join(' · '),meta:r=>[r.departmentId,r.area,r.supervisor,r.date].filter(Boolean).join(' · ')}
+  };
+  const v47Tone = light=>({Verde:'green',Rojo:'red',Amarillo:'amber',Gris:'neutral'}[light]||'neutral');
+  const v47Title = (title,hint,tag='CAPTURA DE SEGURIDAD')=>'<div class="v47-title"><div><span>'+esc(tag)+'</span><h3>'+esc(title)+'</h3><p>'+esc(hint)+'</p></div></div>';
+  const v47Heading = (n,title,hint)=>'<div class="v47-heading"><span>'+esc(n)+'</span><div><h4>'+esc(title)+'</h4><p>'+esc(hint)+'</p></div></div>';
+  function v47Metrics(view,rows,unavailable) {
+    const metrics = view==='opsPermits' ? [
+      ['Permisos registrados',rows.length,'Alcance autorizado','blue'],
+      ['Vigentes',rows.filter(r=>C.isPermitActive(r)).length,'Autorizados dentro de vigencia','green'],
+      ['Borradores / revisión',rows.filter(r=>['Borrador','En revision'].includes(r.status)).length,'Sin autorización vigente','amber'],
+      ['Suspendidos / fuera de vigencia',rows.filter(r=>['Suspendido','Vencido'].includes(r.status)||r.status==='Autorizado'&&!C.isPermitActive(r)).length,'No vigentes','red']
+    ] : [
+      ['Contratistas registrados',rows.length,'Alcance autorizado','blue'],
+      ['Estado activo',rows.filter(r=>r.status==='Activo').length,'Estado registrado; no certifica vigencias','green'],
+      ['En evaluación',rows.filter(r=>r.status==='En evaluacion').length,'Pendientes de evaluación','amber'],
+      ['Alertas de vigencia',C.contractorAlerts(rows).length,'Documentos y capacitaciones','red']
+    ];
+    return '<div class="v47-metrics" aria-label="Resumen del alcance autorizado">'+metrics.map(([title,value,hint,tone])=>'<article data-tone="'+tone+'"><span>'+esc(title)+'</span><strong>'+(unavailable?'—':value)+'</strong><small>'+esc(unavailable?'Consulta no disponible':hint)+'</small></article>').join('')+'</div>';
+  }
+  function v47Group(form,groups) {
+    const original=form.querySelector('.advanced-form-grid');
+    if(!original)return;
+    const fields=Array.from(original.querySelectorAll('label'));
+    for (const [n,title,hint,names] of groups) {
+      const section=doc.createElement('section');
+      section.className='v47-block';
+      section.innerHTML=v47Heading(n,title,hint)+'<div class="v47-fields"></div>';
+      const grid=section.lastElementChild;
+      for(const name of names){
+        const label=fields.find(el=>el.querySelector('[name]')?.name===name);
+        if(!label)continue;
+        if(['crew','hazards','controls','ppe','authorizedPersonnel','requiredCompetencies','documents','trainings'].includes(name)){
+          const old=label.querySelector('input');
+          if(old){const area=doc.createElement('textarea');area.name=old.name;area.rows=2;area.placeholder=old.placeholder;area.value=old.value;area.defaultValue=old.defaultValue;area.required=old.required;old.replaceWith(area);}
+          label.classList.add('v47-half');
+        }
+        grid.append(label);
+      }
+      original.before(section);
+    }
+    // A future unknown field must not disappear.
+    if(!original.children.length)original.remove();
+  }
+  function v47FocusHistory(view){by(view==='opsControls'?'ccHistoryTab':view+'HistoryTab')?.click();}
+  function modernizeOpsWorkbench(body,view,writable) {
+    const cfg=v47Views[view];if(!cfg)return;
+    const rows=list(state.data[cfg.collection]),unavailable=state.unavailableCollections.includes(cfg.collection);
+    const form=by(cfg.form),items=by(cfg.list);if(!items)return;
+    const history=items.closest(view==='opsControls'?'.cc-history':'.v42-history');
+    if(!history)return;
+    history.classList.add('v47-history');
+    if(view!=='opsControls'){
+      body.insertAdjacentHTML('afterbegin',v47Metrics(view,rows,unavailable));
+      if(unavailable)body.insertAdjacentHTML('afterbegin','<p class="cc-status cc-status-warning" role="alert">Consulta incompleta. No se interpreta como ausencia de registros.</p>');
+      history.querySelector('h3')?.remove();
+      if(!writable&&view==='opsPermits')body.querySelector('.v47-authorizer-config')?.remove();
+    }else history.querySelector('.cc-section-title')?.remove();
+    history.insertAdjacentHTML('afterbegin',v47Title(cfg.history,cfg.historyHint,'HISTORIAL Y SEGUIMIENTO'));
+    if(form&&writable){
+      form.classList.add('v47-capture');
+      if(view!=='opsControls'){
+        form.querySelector('h3')?.remove();
+        v47Group(form,view==='opsPermits'?[
+          ['01','Datos del trabajo','Actividad, departamento, ubicación y responsable.', ['activity','departmentId','location','responsible','crew']],
+          ['02','Riesgos y medidas preventivas','Separa los elementos por comas. Documenta peligros, controles y EPP.', ['hazards','controls','ppe']],
+          ['03','Vigencia y revisión','La revisión documentada no sustituye la autorización competente.', ['validFrom','validUntil','reviewer','reviewRole']]
+        ]:[
+          ['01','Identificación de la empresa','Nombre, identificador, responsable y departamento.', ['name','identifier','responsible','departmentId','status']],
+          ['02','Personal y competencias','Usa identificadores de personal y roles, sin datos sensibles innecesarios.', ['authorizedPersonnel','requiredCompetencies']],
+          ['03','Documentos y capacitaciones','Formato nombre|AAAA-MM-DD; separa los registros por comas.', ['documents','trainings']]
+        ]);
+        const observations=form.querySelector('textarea[name="observations"]')?.closest('label');
+        if(observations){const section=doc.createElement('section');section.className='v47-block';section.innerHTML=v47Heading('04','Observaciones','Información adicional para la revisión.');observations.before(section);section.append(observations);}
+        form.querySelector(':scope > p.muted')?.classList.add('v47-notice');
+      }
+      form.insertAdjacentHTML('afterbegin',v47Title(cfg.capture,cfg.description));
+      const footer=form.querySelector(view==='opsControls'?'.cc-actionbar':'.advanced-actions');
+      if(footer){
+        footer.classList.add('v47-footer');
+        const save=footer.querySelector('button[type="submit"]');
+        const actions=doc.createElement('div');actions.className='v47-buttons';
+        const clear=doc.createElement('button');clear.type='button';clear.className='secondary';clear.id=view+'ResetCapture';clear.textContent='Limpiar captura';
+        clear.addEventListener('click',()=>{
+          if(!canOperate()||save?.disabled||!global.confirm('¿Limpiar los datos sin guardar de esta captura?'))return;
+          form.reset();
+          if(view==='opsControls'){
+            by('opsControlChecklist').innerHTML=checklistMarkup(C.categoryById(formValue(form,'categoryId')));
+            controlPreview(form);
+          }
+        });
+        const hist=doc.createElement('button');hist.type='button';hist.className='secondary';hist.id=view+'GoHistory';hist.textContent='Ver historial';hist.addEventListener('click',()=>v47FocusHistory(view));
+        actions.append(clear,hist);if(save)actions.append(save);footer.append(actions);
+      }
+    }
+    if(view==='opsContractors'&&unavailable)by('opsContractorAlerts').textContent='Consulta de vigencias no disponible.';
+    if(unavailable)items.innerHTML='<div class="v47-empty" role="status">Consulta no disponible. Actualiza antes de interpretar el historial.</div>';
+    else if(!rows.length)items.innerHTML='<div class="v47-empty"><strong>Sin registros en el alcance consultado</strong><p>Los registros guardados aparecerán aquí.</p></div>';
+    const cards=[];
+    if(!unavailable)Array.from(items.querySelectorAll(':scope > .ops-record')).forEach((record,index)=>{
+      const row=rows[index];if(!row)return;
+      const detail=doc.createElement('details');detail.className='v47-record';detail.dataset.v47Id=String(row.id||'');detail.open=state.v47Open[view]===row.id;
+      const status=cfg.status(row);
+      detail.innerHTML='<summary class="v47-record-summary"><span class="v47-record-icon" aria-hidden="true" data-tone="'+v47Tone(cfg.tone(row))+'">'+esc(cfg.icon)+'</span><span class="v47-record-title"><strong>'+esc(cfg.title(row)||'Registro')+'</strong><small>'+esc(cfg.meta(row))+'</small></span><span class="v47-badge" data-tone="'+v47Tone(cfg.tone(row))+'">'+esc(status)+'</span><span class="v47-open">Ver ficha ⌄</span></summary>';
+      record.before(detail);detail.append(record);
+      detail.addEventListener('toggle',()=>{if(!detail.isConnected)return;if(detail.open)state.v47Open[view]=row.id;else if(state.v47Open[view]===row.id)delete state.v47Open[view];});
+      cards.push({detail,status,search:[cfg.title(row),cfg.meta(row),status,record.textContent].join(' ')});
+    });
+    const filters=state.v47Filters[view]|| (state.v47Filters[view]={query:'',status:''});
+    const toolbar=doc.createElement('div');toolbar.className='v47-history-toolbar';
+    const statuses=[...new Set(cards.map(c=>c.status))].sort((a,b)=>a.localeCompare(b,'es'));
+    toolbar.innerHTML='<label>Buscar registro<input type="search" placeholder="Folio, nombre, área o responsable" aria-label="Buscar registro"></label><label>Estado<select aria-label="Filtrar por estado"><option value="">Todos los estados</option>'+statuses.map(s=>'<option value="'+esc(s)+'">'+esc(s)+'</option>').join('')+'</select></label><button type="button" class="secondary">Limpiar filtros</button>';
+    const query=toolbar.querySelector('input'),status=toolbar.querySelector('select'),clear=toolbar.querySelector('button');
+    query.value=filters.query;status.value=statuses.includes(filters.status)?filters.status:'';
+    const count=doc.createElement('p');count.className='v47-count';count.setAttribute('role','status');
+    const noMatch=doc.createElement('p');noMatch.className='v47-empty';noMatch.textContent='No hay registros que coincidan con los filtros.';
+    items.before(toolbar,count);items.after(noMatch);
+    const update=()=>{
+      filters.query=query.value;filters.status=status.value;
+      const key=incidentNormalize(filters.query);let visible=0;
+      for(const card of cards){card.detail.hidden=(!incidentNormalize(card.search).includes(key)||!!filters.status&&card.status!==filters.status);if(!card.detail.hidden)visible++;}
+      count.textContent=unavailable?'Consulta no disponible':visible+' de '+cards.length+' registros';
+      noMatch.hidden=!cards.length||visible>0;
+    };
+    query.addEventListener('input',update);status.addEventListener('change',update);
+    clear.addEventListener('click',()=>{query.value='';status.value='';update();query.focus();});update();
+  }
+
   /* ---------------- Render ---------------- */
   function render(view) {
     const target = view || state.view || 'opsDashboard';
@@ -1003,8 +1137,8 @@
     switch (target) {
       case 'opsControls': body.innerHTML = (state.unavailableCollections.includes('criticalControls')?'<p class="cc-status cc-status-warning" role="alert">Consulta de controles incompleta. No se interpreta como ausencia de registros.</p>':'') + controlsMarkup(writable); if (writable) bindControls(body); break;
       case 'opsIncidents': body.innerHTML = incidentsMarkup(); if (writable) bindIncidents(body); break;
-      case 'opsPermits': body.innerHTML = note + permitsMarkup(); if (writable) bindPermits(body); break;
-      case 'opsContractors': body.innerHTML = note + contractorsMarkup(); if (writable) bindContractors(body); break;
+      case 'opsPermits': body.innerHTML = permitsMarkup(); if (writable) bindPermits(body); break;
+      case 'opsContractors': body.innerHTML = contractorsMarkup(); if (writable) bindContractors(body); break;
       case 'opsAlerts': body.innerHTML = note + `<div class="advanced-panel report-card"><h3>Alertas derivadas de registros</h3>${alertsMarkup()}<p id="opsAlertState" class="muted" role="status">${statusOf('opsAlerts')}</p></div>`; bindAlerts(body); break;
       case 'opsDashboard': body.innerHTML = note + dashboardMarkup(); if (writable) bindDashboard(body); break;
       default: break;
@@ -1018,6 +1152,7 @@
     }
     layoutOpsWorkbench(body,target,writable);
     if(target==='opsIncidents')bindIncidentHistory(body);
+    modernizeOpsWorkbench(body,target,writable);
   }
 
   /* ---------------- Arranque con puerta de autenticación ---------------- */
