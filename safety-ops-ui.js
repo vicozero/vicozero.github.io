@@ -67,6 +67,8 @@
     messages: {},
     controlPanel: 'capture',
     workbenchPanels: {},
+    incidentOpen: '',
+    incidentFilters: {query:'',severity:'',status:''},
     authorizers: [],
     alertReads: {},
     alerts: []
@@ -177,6 +179,7 @@
     if (!global.AUTH?.user) { state.loaded = false; return state.data; }
     const accountId=actorId(); const payload = await fetchOps();
     if(!accountId||actorId()!==accountId)return emptyData();
+    if(state.accountId!==accountId){state.incidentOpen='';state.incidentFilters=incidentFilters();}
     state.accountId=accountId;
     state.data = emptyData();
     state.unavailableCollections = list(payload.unavailableCollections);
@@ -385,85 +388,144 @@
     }));
   }
 
-  /* ---------------- Incidentes ---------------- */
+  /* ---------------- Incidentes · v46: captura e investigación a ancho completo ---------------- */
+  const incidentNormalize = value=>String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+  const incidentType = id=>list(C.INCIDENT_TYPES).find(t=>t.id===id)?.name||id||'Sin tipo';
+  const incidentDepartment = id=>list(global.SM_DEPARTMENTS).find(d=>d.id===id)?.name||id||'Sin departamento';
+  const incidentClosed = row=>['cerrado','cancelado'].includes(incidentNormalize(row.status));
+  const incidentFilters = ()=>({query:'',severity:'',status:''});
+  const incidentBadge = (text,tone)=>'<span class="v46-badge" data-tone="'+tone+'">'+esc(text)+'</span>';
+  const incidentSeverity = value=>({critica:'red',alta:'red',media:'amber',baja:'green'})[incidentNormalize(value)]||'neutral';
+  function incidentMetrics(){
+    const unavailable=state.unavailableCollections.includes('incidents'),rows=unavailable?[]:list(state.data.incidents);
+    const metrics=[['Registros consultados',rows.length,'Todos los incidentes','neutral'],['Casi accidentes',rows.filter(r=>(r.eventType||r.type)==='casiAccidente').length,'Prevención y seguimiento','blue'],['Abiertos',rows.filter(r=>!incidentClosed(r)).length,'Requieren seguimiento','amber'],['Cerrados',rows.filter(r=>incidentNormalize(r.status)==='cerrado').length,'Estado registrado','green']];
+    return '<div class="v46-metrics" aria-label="Resumen de incidentes">'+metrics.map(([title,n,note,tone])=>'<article data-tone="'+tone+'"><span>'+esc(title)+'</span><strong>'+(unavailable?'—':n)+'</strong><small>'+esc(unavailable?'Consulta no disponible':note)+'</small></article>').join('')+'</div>';
+  }
   function incidentsMarkup() {
-    const types = list(C.INCIDENT_TYPES);
-    const severities = list(C.SEVERITY);
-    return `<div class="advanced-grid">
-      <form id="opsIncidentsForm" class="advanced-panel report-card">
-        <h3>Registrar incidente o casi accidente</h3>
-        <div class="advanced-form-grid">
-          <label>Tipo *<select name="type" required>${types.map(type => `<option value="${esc(type.id)}">${esc(type.name)}</option>`).join('')}</select></label>
-          <label>Severidad<select name="severity">${severities.map(sev => `<option>${esc(sev)}</option>`).join('')}</select></label>
-          <label>Fecha *<input name="date" type="date" required value="${esc(today())}"></label>
-          <label>Departamento *<input name="departmentId" required list="opsIncidentDepartments"></label>
-          <label>Área<input name="area"></label>
-          <label>Clasificación<input name="classification"></label>
-          <label>Responsable<input name="responsible"></label>
-          <label>Evidencia (nombre o referencia)<input name="evidence"></label>
-        </div>
-        <datalist id="opsIncidentDepartments">${list(global.SM_DEPARTMENTS).map(dep => `<option value="${esc(dep.id)}">${esc(dep.name || '')}</option>`).join('')}</datalist>
-        <label>Descripción *<textarea name="description" rows="3" required></textarea></label>
-        <label>Consecuencias<textarea name="consequences" rows="2"></textarea></label>
-        <label>Medidas inmediatas<textarea name="immediateMeasures" rows="2"></textarea></label>
-        <fieldset class="ops-sensitive report-card"><legend>Datos sensibles separados</legend>
-          <p class="muted"><b>Advertencia:</b> los datos médicos y personales <b>no se almacenan en el registro principal</b> del incidente. Solo se conserva una referencia restringida.</p>
-          <label>Diagnóstico (no se guarda en el registro)<input name="diagnostico"></label>
-          <label>Nombre del paciente (no se guarda en el registro)<input name="nombrePaciente"></label>
-        </fieldset>
-        <div class="advanced-actions"><button type="submit" class="primary" id="opsIncidentSave">Registrar incidente</button></div>
+    const types = list(C.INCIDENT_TYPES),severities = list(C.SEVERITY);
+    return incidentMetrics()+`<div class="advanced-grid v46-incident-workbench">
+      <form id="opsIncidentsForm" class="advanced-panel v46-incident-capture">
+        <div class="v46-title"><div><span class="v46-eyebrow">CAPTURA DE SEGURIDAD</span><h3>Registrar incidente o casi accidente</h3><p>Completa la información del evento. Los campos marcados con * son obligatorios.</p></div><span class="v46-title-tag">Nuevo registro</span></div>
+        <section class="v46-block" aria-labelledby="v46EventTitle">
+          <div class="v46-block-heading"><span class="v46-step">01</span><div><h4 id="v46EventTitle">Datos del evento</h4><p>Tipo, gravedad, tiempo y ubicación.</p></div></div>
+          <div class="advanced-form-grid v46-form-grid">
+            <label>Tipo *<select name="type" required>${types.map(type => `<option value="${esc(type.id)}">${esc(type.name)}</option>`).join('')}</select></label>
+            <label>Severidad<select name="severity">${severities.map(sev => `<option>${esc(sev)}</option>`).join('')}</select></label>
+            <label>Fecha *<input name="date" type="date" required value="${esc(today())}"></label>
+            <label>Departamento *<input name="departmentId" required list="opsIncidentDepartments" placeholder="Selecciona o escribe"></label>
+            <label>Área<input name="area" placeholder="Ej. taller, interior mina"></label>
+            <label>Clasificación<input name="classification" placeholder="Clasificación del evento"></label>
+            <label>Responsable<input name="responsible" placeholder="Nombre del responsable"></label>
+            <label>Evidencia (nombre o referencia)<input name="evidence" placeholder="Folio, fotografía o documento"></label>
+          </div>
+          <datalist id="opsIncidentDepartments">${list(global.SM_DEPARTMENTS).map(dep => `<option value="${esc(dep.id)}">${esc(dep.name || '')}</option>`).join('')}</datalist>
+        </section>
+        <section class="v46-block" aria-labelledby="v46NarrativeTitle">
+          <div class="v46-block-heading"><span class="v46-step">02</span><div><h4 id="v46NarrativeTitle">Descripción y respuesta inmediata</h4><p>Documenta los hechos, las consecuencias y las medidas tomadas.</p></div></div>
+          <div class="v46-narrative">
+            <label class="v46-wide">Descripción *<textarea name="description" rows="4" required placeholder="¿Qué ocurrió, dónde y en qué circunstancias?"></textarea></label>
+            <label>Consecuencias<textarea name="consequences" rows="3" placeholder="Consecuencias observadas"></textarea></label>
+            <label>Medidas inmediatas<textarea name="immediateMeasures" rows="3" placeholder="Acciones tomadas en el momento"></textarea></label>
+          </div>
+        </section>
+        <details class="v46-sensitive">
+          <summary><span class="v46-step">03</span><span><strong>Información sensible</strong><small>Opcional · datos separados del registro principal</small></span><span class="v46-chevron" aria-hidden="true">⌄</span></summary>
+          <div class="v46-sensitive-body">
+            <p class="v46-notice"><b>Advertencia:</b> los datos médicos y personales <b>no se almacenan en el registro principal</b> del incidente. Solo se conserva una referencia restringida.</p>
+            <div class="v46-narrative"><label>Diagnóstico (no se guarda en el registro)<input name="diagnostico" autocomplete="off"></label><label>Nombre del paciente (no se guarda en el registro)<input name="nombrePaciente" autocomplete="off"></label></div>
+          </div>
+        </details>
+        <div class="v46-form-footer"><small>Después del registro podrás investigar, vincular acciones y verificar la eficacia.</small><div class="v46-buttons"><button type="reset" class="secondary" id="opsIncidentReset">Limpiar captura</button><button type="button" class="secondary" id="opsIncidentHistory">Ver historial</button><button type="submit" class="primary" id="opsIncidentSave">＋ Registrar incidente</button></div></div>
         <p id="opsIncidentState" class="muted" role="status">${statusOf('opsIncidents')}</p>
       </form>
-      <div class="advanced-panel report-card"><h3>Incidentes registrados</h3><div id="opsIncidentsList">${incidentsListMarkup()}</div></div>
+      <div class="advanced-panel v46-history-panel"><div class="v46-title"><div><span class="v46-eyebrow">SEGUIMIENTO E INVESTIGACIÓN</span><h3>Incidentes registrados</h3><p>Abre una ficha para consultar el evento e investigar sus causas.</p></div></div><div id="opsIncidentsList">${incidentsListMarkup()}</div></div>
     </div>`;
   }
 
   function incidentsListMarkup() {
-    const rows = list(state.data.incidents);
-    if (!rows.length) return '<p class="muted">sin datos · No hay incidentes registrados.</p>';
+    if(state.unavailableCollections.includes('incidents'))return '<p class="v46-empty" role="status">No se pudo consultar el historial de incidentes. No se interpreta como ausencia de registros.</p>';
+    const rows = [...list(state.data.incidents)].sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))||String(b.folio||'').localeCompare(String(a.folio||'')));
+    if (!rows.length) return '<div class="v46-empty"><strong>No hay incidentes registrados.</strong><p>Cuando se registre un evento, aparecerá aquí para su seguimiento e investigación.</p></div>';
     return rows.map(incident => {
-      const whys = list(incident.investigation?.fiveWhys);
-      return `<article class="report-card ops-record">
-        <h4>${esc(incident.folio || incident.id)} · ${esc(incident.eventType || incident.type || '')}</h4>
-        <p>${esc(incident.date || '')} · ${esc(incident.departmentId || '')} · Severidad: ${esc(incident.severity || '')} · Estado: <span class="light-${esc(lightFor(incident.status))}">${esc(incident.status || '')}</span></p>
-        <p>${esc(incident.description || '')}</p>
-        ${incident.sensitiveRef ? `<p class="muted">Datos sensibles: referencia restringida ${esc(incident.sensitiveRef.id)} (no se almacenan en este registro).</p>` : ''}
-        <div class="ops-investigation" data-incident-whys="${esc(incident.id)}">
-          <h4>Por qué (5 whys)</h4>
-          ${whys.length ? `<ol>${whys.map(why => `<li>${esc(why)}</li>`).join('')}</ol>` : ''}
-          <div class="advanced-form-grid">${[0,1,2,3,4].map(index => `<label>Respuesta ${index + 1}<input type="text" data-why="${index}"></label>`).join('')}</div>
-          <button type="button" class="secondary" data-incident-whys-save="${esc(incident.id)}">Guardar 5 whys</button>
+      const whys = list(incident.investigation?.fiveWhys),tree=list(incident.investigation?.causalTree),actions=list(incident.correctiveActions);
+      const tone=incidentClosed(incident)?'green':incidentSeverity(incident.severity);
+      return `<details class="v46-incident-record" data-v46-incident="${esc(incident.id)}" ${state.incidentOpen===incident.id?'open':''}>
+        <summary class="v46-record-summary"><span class="v46-record-icon" data-tone="${tone}" aria-hidden="true">!</span><span class="v46-record-title"><strong>${esc(incident.folio || incident.id)} · ${esc(incidentType(incident.eventType || incident.type))}</strong><small>${esc(incident.date || 'Sin fecha')} · ${esc(incidentDepartment(incident.departmentId))}${incident.area?' · '+esc(incident.area):''}</small></span><span class="v46-record-badges">${incidentBadge(incident.severity||'Sin severidad',incidentSeverity(incident.severity))}${incidentBadge(incident.status||'Sin estado',incidentClosed(incident)?'green':'blue')}</span><span class="v46-record-open">Ver ficha <span aria-hidden="true">⌄</span></span></summary>
+        <div class="v46-record-body">
+          <div class="v46-record-facts"><div><span>Descripción</span><p>${esc(incident.description || 'Sin descripción')}</p></div><div><span>Responsable</span><p>${esc(incident.responsible || 'Sin responsable registrado')}</p></div><div><span>Consecuencias</span><p>${esc(incident.consequences || 'Sin información registrada')}</p></div><div><span>Medidas inmediatas</span><p>${esc(incident.immediateMeasures || 'Sin información registrada')}</p></div>${incident.classification?'<div><span>Clasificación</span><p>'+esc(incident.classification)+'</p></div>':''}${list(incident.evidence).length?'<div><span>Evidencia</span><p>'+list(incident.evidence).map(e=>esc(e.name||e.ref||'Referencia')).join(' · ')+'</p></div>':''}</div>
+          ${incident.sensitiveRef ? '<p class="v46-notice">Datos sensibles: referencia restringida '+esc(incident.sensitiveRef.id)+' (no se almacenan en este registro).</p>' : ''}
+          <div class="v46-investigation-grid">
+          <div class="ops-investigation v46-investigation v46-wide" data-incident-whys="${esc(incident.id)}">
+            <div class="v46-block-heading"><span class="v46-step">1</span><div><h4>Investigación · 5 porqués</h4><p>${whys.length?whys.length+' respuestas documentadas':'Completa los cinco porqués para analizar la causa.'}</p></div></div>
+            ${whys.length ? `<ol class="v46-saved-list">${whys.map(why => `<li>${esc(why)}</li>`).join('')}</ol>` : ''}
+            <div class="v46-whys-grid">${[0,1,2,3,4].map(index => `<label>Por qué ${index + 1}<input type="text" data-why="${index}" value="${esc(whys[index]||'')}" placeholder="Escribe la causa"></label>`).join('')}</div>
+            <button type="button" class="secondary v46-investigation-button" data-incident-whys-save="${esc(incident.id)}">Guardar 5 porqués</button>
+          </div>
+          <div class="ops-investigation v46-investigation" data-incident-tree="${esc(incident.id)}">
+            <div class="v46-block-heading"><span class="v46-step">2</span><div><h4>Árbol causal</h4><p>${tree.length} nodo(s) documentado(s)</p></div></div>
+            ${tree.length ? `<ul class="v46-saved-list">${tree.map(node => `<li>${esc(node.label)}${node.parentId?' · '+esc(tree.find(p=>p.id===node.parentId)?.label||node.parentId):''}</li>`).join('')}</ul>` : ''}
+            <label>Nodo causal<input type="text" data-tree-label placeholder="Describe la causa"></label>
+            <label>Nodo padre (opcional)<select data-tree-parent><option value="">Sin nodo padre</option>${tree.map(node=>`<option value="${esc(node.id)}">${esc(node.label)}</option>`).join('')}</select></label>
+            <button type="button" class="secondary v46-investigation-button" data-incident-tree-save="${esc(incident.id)}">＋ Agregar nodo</button>
+          </div>
+          <div class="ops-investigation v46-investigation" data-incident-action="${esc(incident.id)}">
+            <div class="v46-block-heading"><span class="v46-step">3</span><div><h4>Acciones correctivas</h4><p>${actions.length} acción(es) vinculada(s)</p></div></div>
+            ${actions.length ? `<ul class="v46-saved-list">${actions.map(action => `<li>${esc(action.description)} · ${esc(action.status || '')}${action.responsible?' · '+esc(action.responsible):''}${action.dueDate?' · '+esc(action.dueDate):''}</li>`).join('')}</ul>` : ''}
+            <label>Descripción<input type="text" data-action-description placeholder="Acción a realizar"></label>
+            <label>Responsable<input type="text" data-action-responsible placeholder="Nombre del responsable"></label>
+            <label>Compromiso<input type="date" data-action-due></label>
+            <button type="button" class="secondary v46-investigation-button" data-incident-action-save="${esc(incident.id)}">＋ Vincular acción</button>
+          </div>
+          <div class="ops-investigation v46-investigation v46-wide">
+            <div class="v46-block-heading"><span class="v46-step">4</span><div><h4>Verificación de eficacia</h4><p>Estado: ${esc(incident.efficacyVerification?.state || 'Ejecutada')}</p></div></div>
+            ${incident.efficacyVerification?.text?'<p class="v46-notice">'+esc(incident.efficacyVerification.text)+'</p>':''}
+            <label>Constancia de verificación<input type="text" data-efficacy-text placeholder="Documenta el resultado de la verificación"></label>
+            <button type="button" class="primary v46-investigation-button" data-incident-efficacy="${esc(incident.id)}">✓ Verificar y cerrar</button>
+          </div>
+          </div>
         </div>
-        <div class="ops-investigation" data-incident-tree="${esc(incident.id)}">
-          <h4>Árbol causal</h4>
-          ${list(incident.investigation?.causalTree).length ? `<ul>${list(incident.investigation.causalTree).map(node => `<li>${esc(node.label)}</li>`).join('')}</ul>` : ''}
-          <label>Nodo causal<input type="text" data-tree-label placeholder="Causa raíz"></label>
-          <label>Nodo padre (opcional)<input type="text" data-tree-parent placeholder="Id del nodo padre"></label>
-          <button type="button" class="secondary" data-incident-tree-save="${esc(incident.id)}">Agregar nodo</button>
-        </div>
-        <div class="ops-investigation" data-incident-action="${esc(incident.id)}">
-          <h4>Acción correctiva vinculada</h4>
-          ${list(incident.correctiveActions).length ? `<ul>${list(incident.correctiveActions).map(action => `<li>${esc(action.description)} · ${esc(action.status || '')}</li>`).join('')}</ul>` : ''}
-          <label>Descripción<input type="text" data-action-description></label>
-          <label>Responsable<input type="text" data-action-responsible></label>
-          <label>Compromiso<input type="date" data-action-due></label>
-          <button type="button" class="secondary" data-incident-action-save="${esc(incident.id)}">Vincular acción</button>
-        </div>
-        <div class="ops-investigation">
-          <h4>Verificación de eficacia</h4>
-          <p class="muted">Estado: ${esc(incident.efficacyVerification?.state || 'Ejecutada')}</p>
-          <label>Constancia de verificación<input type="text" data-efficacy-text></label>
-          <button type="button" class="primary" data-incident-efficacy="${esc(incident.id)}">Verificar y cerrar</button>
-        </div>
-      </article>`;
+      </details>`;
     }).join('');
+  }
+
+  // Los filtros son solamente de consulta y están disponibles también en modo lectura.
+  function bindIncidentHistory(body){
+    const listEl=by('opsIncidentsList');if(!listEl)return;
+    const cards=[...listEl.querySelectorAll('[data-v46-incident]')];
+    if(!cards.length)return;
+    const filters=state.incidentFilters,toolbar=doc.createElement('div');
+    toolbar.className='v46-history-toolbar';
+    toolbar.innerHTML='<label>Buscar incidente<input type="search" id="v46IncidentQuery" placeholder="Folio, descripción, área o responsable"></label><label>Severidad<select id="v46IncidentSeverity"><option value="">Todas</option>'+list(C.SEVERITY).map(s=>'<option>'+esc(s)+'</option>').join('')+'</select></label><label>Estado<select id="v46IncidentStatus"><option value="">Todos</option>'+[...new Set(list(state.data.incidents).map(r=>r.status).filter(Boolean))].sort().map(s=>'<option>'+esc(s)+'</option>').join('')+'</select></label><button type="button" class="secondary" id="v46IncidentClear">Limpiar filtros</button>';
+    const count=doc.createElement('p');count.className='v46-history-count';count.setAttribute('role','status');
+    listEl.before(toolbar,count);
+    const q=toolbar.querySelector('#v46IncidentQuery'),sev=toolbar.querySelector('#v46IncidentSeverity'),status=toolbar.querySelector('#v46IncidentStatus');
+    q.value=filters.query;sev.value=filters.severity;status.value=filters.status;
+    function apply(){
+      Object.assign(filters,{query:q.value,severity:sev.value,status:status.value});
+      const search=incidentNormalize(q.value);let visible=0;
+      for(const card of cards){
+        const row=list(state.data.incidents).find(r=>String(r.id)===card.dataset.v46Incident);
+        const hay=incidentNormalize([row?.folio,row?.description,row?.area,row?.responsible,incidentDepartment(row?.departmentId),incidentType(row?.eventType||row?.type)].join(' '));
+        card.hidden=!row||(!!search&&!hay.includes(search))||(!!sev.value&&row.severity!==sev.value)||(!!status.value&&row.status!==status.value);
+        if(!card.hidden)visible++;
+      }
+      count.textContent=visible+' de '+cards.length+' registros'+(visible?'':' · Sin coincidencias con estos filtros');
+    }
+    q.addEventListener('input',apply);sev.addEventListener('change',apply);status.addEventListener('change',apply);
+    toolbar.querySelector('#v46IncidentClear').addEventListener('click',()=>{q.value=sev.value=status.value='';apply();q.focus()});
+    cards.forEach(card=>card.addEventListener('toggle',()=>{if(!card.isConnected)return;if(card.open)state.incidentOpen=card.dataset.v46Incident;else if(state.incidentOpen===card.dataset.v46Incident)state.incidentOpen=''}));
+    apply();
   }
 
   function bindIncidents(body) {
     const form = by('opsIncidentsForm');
     if (!form) return;
+    const save=by('opsIncidentSave');
+    form.addEventListener('reset',event=>{if(!global.confirm('¿Limpiar los campos de esta captura sin guardar?'))event.preventDefault()});
+    by('opsIncidentHistory')?.addEventListener('click',()=>by('opsIncidentsHistoryTab')?.click());
     form.addEventListener('submit', async event => {
       event.preventDefault();
+      if(save.disabled||!canOperate()||state.accountId!==actorId())return;
       const data = {
         type: formValue(form, 'type'), date: formValue(form, 'date'),
         departmentId: formValue(form, 'departmentId'), area: formValue(form, 'area'),
@@ -476,25 +538,34 @@
       };
       const outcome = C.createIncident(data, state.data.incidents);
       if (!outcome.ok) { setStatus('opsIncidents', 'opsIncidentState', outcome.errors.join('; ')); return; }
+      const account=actorId();save.disabled=true;save.textContent='Guardando…';
       try {
         const saved = await saveRecord('incidents', outcome.record);
+        if(actorId()!==account||state.accountId!==account)return;
         upsert('incidents', saved);
+        state.incidentOpen=saved.id;state.incidentFilters=incidentFilters();
         const sensitiveNote = outcome.sensitiveRef ? ` Referencia sensible restringida ${outcome.sensitiveRef.id}.` : '';
         setStatus('opsIncidents', 'opsIncidentState', `Incidente ${saved.folio} registrado sin datos médicos/personales en el registro principal.${sensitiveNote}`);
         state.workbenchPanels.opsIncidents = 'history';
         render();
-      } catch (error) { setStatus('opsIncidents', 'opsIncidentState', error.message); }
+      } catch (error) { if(actorId()===account)setStatus('opsIncidents', 'opsIncidentState', error.message); }
+      finally{if(save.isConnected){save.disabled=false;save.textContent='＋ Registrar incidente'}}
     });
 
     const incidentById = id => list(state.data.incidents).find(row => row && row.id === id);
-    const applyIncident = async (id, outcome, message) => {
+    const applyIncident = async (id, outcome, message, button) => {
+      if(button?.disabled||!canOperate()||state.accountId!==actorId())return;
       if (!outcome.ok) { setStatus('opsIncidents', 'opsIncidentState', outcome.errors.join('; ')); return; }
+      const account=actorId();if(button)button.disabled=true;
       try {
         const saved = await saveRecord('incidents', outcome.record);
+        if(actorId()!==account||state.accountId!==account)return;
         upsert('incidents', saved);
+        state.incidentOpen=id;
         setStatus('opsIncidents', 'opsIncidentState', message(saved));
         render();
-      } catch (error) { setStatus('opsIncidents', 'opsIncidentState', error.message); }
+      } catch (error) { if(actorId()===account)setStatus('opsIncidents', 'opsIncidentState', error.message); }
+      finally{if(button?.isConnected)button.disabled=false}
     };
 
     body.querySelectorAll('[data-incident-whys-save]').forEach(button => button.addEventListener('click', () => {
@@ -502,7 +573,7 @@
       if (!incident) return;
       const box = Array.from(body.querySelectorAll('[data-incident-whys]')).find(el => el.dataset.incidentWhys === incident.id);
       const answers = box ? Array.from(box.querySelectorAll('[data-why]')).sort((a, b) => Number(a.dataset.why) - Number(b.dataset.why)).map(input => input.value) : [];
-      applyIncident(incident.id, C.addFiveWhys(incident, answers), saved => `5 whys registrados en ${saved.folio}.`);
+      applyIncident(incident.id, C.addFiveWhys(incident, answers), saved => `5 porqués registrados en ${saved.folio}.`, button);
     }));
     body.querySelectorAll('[data-incident-tree-save]').forEach(button => button.addEventListener('click', () => {
       const incident = incidentById(button.dataset.incidentTreeSave);
@@ -510,7 +581,7 @@
       const box = Array.from(body.querySelectorAll('[data-incident-tree]')).find(el => el.dataset.incidentTree === incident.id);
       const label = box?.querySelector('[data-tree-label]')?.value || '';
       const parentId = box?.querySelector('[data-tree-parent]')?.value || '';
-      applyIncident(incident.id, C.addCausalTree(incident, [{ label, parentId, kind: 'causa' }]), saved => `Árbol causal actualizado en ${saved.folio}.`);
+      applyIncident(incident.id, !label.trim()?{ok:false,errors:['Escribe la causa antes de agregar un nodo.']}:C.addCausalTree(incident, [...list(incident.investigation?.causalTree),{id:global.crypto?.randomUUID?.()||undefined,label,parentId,kind:'causa'}]), saved => `Árbol causal actualizado en ${saved.folio}.`,button);
     }));
     body.querySelectorAll('[data-incident-action-save]').forEach(button => button.addEventListener('click', () => {
       const incident = incidentById(button.dataset.incidentActionSave);
@@ -522,14 +593,14 @@
         dueDate: box?.querySelector('[data-action-due]')?.value || '',
         createdBy: actor()
       };
-      applyIncident(incident.id, C.linkIncidentAction(incident, action), saved => `Acción vinculada a ${saved.folio}.`);
+      applyIncident(incident.id, C.linkIncidentAction(incident, action), saved => `Acción vinculada a ${saved.folio}.`,button);
     }));
     body.querySelectorAll('[data-incident-efficacy]').forEach(button => button.addEventListener('click', () => {
       const incident = incidentById(button.dataset.incidentEfficacy);
       if (!incident) return;
       if (!global.confirm('¿Cerrar el incidente después de verificar la eficacia de las acciones?')) return;
       const text = button.parentElement?.querySelector('[data-efficacy-text]')?.value || '';
-      applyIncident(incident.id, C.verifyIncidentEfficacy(incident, { text, verifiedBy: actor() }), saved => `Eficacia verificada en ${saved.folio}: ${saved.efficacyVerification.state}.`);
+      applyIncident(incident.id, C.verifyIncidentEfficacy(incident, { text, verifiedBy: actor() }), saved => `Eficacia verificada en ${saved.folio}: ${saved.efficacyVerification.state}.`,button);
     }));
   }
 
@@ -931,7 +1002,7 @@
     const note = state.unavailableCollections.length ? '<p class="report-card ops-empty" role="alert">Consulta incompleta: algunas colecciones no están disponibles. No interprete estos datos como ausencia de registros.</p>' : (state.hasData ? '' : emptyState('No hay registros disponibles.'));
     switch (target) {
       case 'opsControls': body.innerHTML = (state.unavailableCollections.includes('criticalControls')?'<p class="cc-status cc-status-warning" role="alert">Consulta de controles incompleta. No se interpreta como ausencia de registros.</p>':'') + controlsMarkup(writable); if (writable) bindControls(body); break;
-      case 'opsIncidents': body.innerHTML = note + incidentsMarkup(); if (writable) bindIncidents(body); break;
+      case 'opsIncidents': body.innerHTML = incidentsMarkup(); if (writable) bindIncidents(body); break;
       case 'opsPermits': body.innerHTML = note + permitsMarkup(); if (writable) bindPermits(body); break;
       case 'opsContractors': body.innerHTML = note + contractorsMarkup(); if (writable) bindContractors(body); break;
       case 'opsAlerts': body.innerHTML = note + `<div class="advanced-panel report-card"><h3>Alertas derivadas de registros</h3>${alertsMarkup()}<p id="opsAlertState" class="muted" role="status">${statusOf('opsAlerts')}</p></div>`; bindAlerts(body); break;
@@ -946,6 +1017,7 @@
       body.insertAdjacentHTML('afterbegin', '<p class="report-card" role="status">Modo de solo consulta: no tienes permiso de operación crítica para registrar, editar, autorizar ni cerrar.</p>');
     }
     layoutOpsWorkbench(body,target,writable);
+    if(target==='opsIncidents')bindIncidentHistory(body);
   }
 
   /* ---------------- Arranque con puerta de autenticación ---------------- */
