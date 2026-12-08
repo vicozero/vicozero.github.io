@@ -162,6 +162,29 @@ assert.equal(w.document.getElementById('saveDraft').dataset.uiAction,'save');
 assert.equal(w.document.getElementById('formPdf').dataset.uiAction,'export');
 assert.equal(w.document.getElementById('finish').dataset.uiAction,'approve');
 assert(deny.hidden,'la modernización no cambia permisos');
+// v48: iconos vectoriales locales, semántica, accesibilidad y acciones originales.
+assert(w.SM_UI.v48);
+const iconOf=el=>el.querySelector('svg.v48-icon')?.dataset.icon;
+assert.equal(iconOf(nav.querySelector('[data-view="reports"]')),'clipboard');
+assert.equal(iconOf(nav.querySelector('[data-view="actions"]')),'clipboardCheck');
+assert.equal(iconOf(w.document.getElementById('menuToggle')),'menu');
+assert.equal(iconOf(w.document.getElementById('noticeBell')),'bell');
+assert.equal(iconOf(w.document.getElementById('monthlyPdf')),'download');
+assert.equal(iconOf(w.document.getElementById('finish')),'check');
+assert.equal(w.document.getElementById('bellBadge').textContent,'0');
+assert.equal(w.document.getElementById('monthlyPdf').textContent.trim(),'Reporte mensual PDF');
+const dynamic=w.document.createElement('button');dynamic.className='secondary';dynamic.textContent='＋ Nuevo permiso';let presses=0;dynamic.addEventListener('click',()=>presses++);
+w.document.querySelector('main').append(dynamic);await new Promise(r=>setTimeout(r,0));
+assert.equal(iconOf(dynamic),'plus');assert.equal(dynamic.textContent,'Nuevo permiso');dynamic.querySelector('svg').dispatchEvent(new w.MouseEvent('click',{bubbles:true}));assert.equal(presses,1);
+dynamic.textContent='Suspender permiso';await new Promise(r=>setTimeout(r,0));assert.equal(iconOf(dynamic),'pause');
+dynamic.textContent='Guardar documento';await new Promise(r=>setTimeout(r,0));assert.equal(iconOf(dynamic),'save');assert.equal(dynamic.querySelectorAll('svg').length,1);
+dynamic.remove();
+const dynamicNav=w.document.createElement('button');dynamicNav.dataset.view='opsPermits';dynamicNav.innerHTML='▣ <span>Permisos de trabajo</span>';
+nav.append(dynamicNav);await new Promise(r=>setTimeout(r,0));assert.equal(iconOf(dynamicNav),'permit');assert.equal(dynamicNav.getAttribute('aria-label'),'Permisos de trabajo');dynamicNav.remove();
+const themeButton=w.document.querySelector('[data-theme-toggle]');themeButton.textContent='☀ Día';await new Promise(r=>setTimeout(r,0));assert.equal(iconOf(themeButton),'sun');assert.equal(themeButton.textContent.trim(),'Día');
+themeButton.textContent='☾ Noche';await new Promise(r=>setTimeout(r,0));assert.equal(iconOf(themeButton),'moon');assert(themeButton.querySelector('svg').getAttribute('aria-hidden')==='true');
+assert([...app.querySelectorAll('svg.v48-icon')].every(svg=>svg.querySelector('path')&&svg.getAttribute('focusable')==='false'));
+console.log('Centinela v48: iconos para navegación, acciones dinámicas y tema, sin duplicados ni cambios de permisos: OK');
 console.log('Centinela v22: navegación agrupada, tamaño/densidad, búsqueda local limitada a permisos, avisos, acceso a consumo y botones semánticos: OK');
 }
 for(const name of ['index.html','biblioteca-nom.html']){
@@ -171,11 +194,11 @@ for(const name of ['index.html','biblioteca-nom.html']){
  page.window.close();
 }
 const library=new JSDOM(fs.readFileSync('biblioteca-nom.html','utf8'),{url:'https://qa.invalid/',runScripts:'outside-only'}),l=library.window;
-l.mountNomCatalog=(await import('./normative-library.js')).mountNomCatalog;l.searchStandards=searchStandards;l.officialSource=officialSource;l.fetch=async()=>({ok:true,json:async()=>JSON.parse(fs.readFileSync('normative-catalog.json','utf8'))});
+const resourceLib=await import('./normative-library.js');l.mountNomCatalog=resourceLib.mountNomCatalog;l.resourceIcon=resourceLib.resourceIcon;l.searchStandards=searchStandards;l.officialSource=officialSource;l.fetch=async()=>({ok:true,json:async()=>JSON.parse(fs.readFileSync('normative-catalog.json','utf8'))});
 l.eval(fs.readFileSync('library-page.js','utf8').replace(/^import .*;\r?\n/,'').replace('await load();','window.ready=load();'));await l.ready;
 assert.equal(l.document.querySelectorAll('[data-id]').length,44);
 l.document.querySelector('[data-id="NOM-004-STPS-1999"]').click();assert(l.document.getElementById('nomDetail').textContent.includes('Pendiente de verificar'));l.document.querySelector('#nomDetail .close').click();
-const theme=l.document.getElementById('libraryTheme');theme.click();assert.equal(l.document.documentElement.dataset.theme,'dark');assert.equal(l.localStorage.getItem('sm-theme'),'dark');theme.click();assert.equal(l.document.documentElement.dataset.theme,'light');
+const theme=l.document.getElementById('libraryTheme');assert.equal(theme.querySelector('svg').dataset.icon,'moon');theme.click();assert.equal(theme.querySelector('svg').dataset.icon,'sun');assert.equal(l.document.documentElement.dataset.theme,'dark');assert.equal(l.localStorage.getItem('sm-theme'),'dark');theme.click();assert.equal(l.document.documentElement.dataset.theme,'light');
 const search=l.document.getElementById('nomSearch');search.value='soldadura';search.dispatchEvent(new l.Event('input'));assert(l.document.getElementById('nomList').textContent.includes('NOM-027-STPS'));
 assert.deepEqual(errors,[]);dom.window.close();library.window.close();
 
