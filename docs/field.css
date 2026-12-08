@@ -213,3 +213,115 @@ dialog :is(.action-editor-grid,.v40-check-grid) label{min-width:0;overflow-wrap:
   #appRoot .advanced-view:not(#opsControls) .v42-tabs button{flex:1 1 120px;padding:9px}
   dialog :is(.editor-footer,.dialog-footer) button{flex:1 1 110px;min-height:44px}
 }
+
+/* v46 · Incidentes y casi accidentes: layout aislado, historial e investigación. */
+body[data-view="opsIncidents"] main>.heading{margin-bottom:12px;gap:10px}
+body[data-view="opsIncidents"] main>.heading h1{font-size:clamp(21px,2.3vw,28px);margin:4px 0}
+body[data-view="opsIncidents"] main>.heading p{margin:4px 0 0}
+body[data-view="opsIncidents"] main>.scope-bar,body[data-view="opsIncidents"] main>.period-bar{margin-bottom:10px;padding:7px 12px;gap:9px}
+body[data-view="opsIncidents"] main>.scope-bar>div{min-width:0}
+body[data-view="opsIncidents"] main>.scope-bar>div strong{font-size:11px}
+body[data-view="opsIncidents"] main>.scope-bar label{gap:6px}
+#appRoot #opsIncidents{--inc-blue:#1768c5;--inc-green:#21874c;--inc-red:#c9403b;--inc-amber:#b77917;--inc-mist:#e8eef6;min-width:0}
+[data-theme="dark"] #appRoot #opsIncidents{--inc-blue:#88bafa;--inc-green:#7bd7a0;--inc-red:#f3948d;--inc-amber:#ebc276;--inc-mist:#233344}
+#appRoot #opsIncidents [data-tone="blue"]{--inc-tone:var(--inc-blue)}
+#appRoot #opsIncidents [data-tone="green"]{--inc-tone:var(--inc-green)}
+#appRoot #opsIncidents [data-tone="red"]{--inc-tone:var(--inc-red)}
+#appRoot #opsIncidents [data-tone="amber"]{--inc-tone:var(--inc-amber)}
+#appRoot #opsIncidents [data-tone="neutral"]{--inc-tone:var(--muted)}
+#appRoot #opsIncidents .v46-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin:0 0 11px}
+#appRoot #opsIncidents .v46-metrics article{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:8px;row-gap:3px;background:linear-gradient(125deg,color-mix(in srgb,var(--inc-tone) 6%,var(--surface)),var(--surface) 80%);border:1px solid var(--line);border-left:3px solid var(--inc-tone);border-radius:11px;padding:10px 12px;min-width:0}
+#appRoot #opsIncidents .v46-metrics article>span{font-size:11px;line-height:1.35;font-weight:750;color:var(--ink);overflow-wrap:anywhere}
+#appRoot #opsIncidents .v46-metrics article>strong{grid-column:2;grid-row:1/3;font-size:23px;line-height:1;font-weight:850;color:var(--inc-tone);font-variant-numeric:tabular-nums}
+#appRoot #opsIncidents .v46-metrics article>small{font-size:10px;color:var(--muted);line-height:1.35;overflow-wrap:anywhere}
+#appRoot #opsIncidents .v42-tabs{margin-bottom:10px;padding:5px;gap:5px}
+#appRoot #opsIncidents .v42-tabs button{min-height:43px;border-radius:8px}
+#appRoot #opsIncidents .v42-tabs button[aria-selected="true"]{background:var(--accent-soft,var(--surface));color:var(--ink);border-color:var(--gold);border-bottom:3px solid var(--gold)}
+#appRoot #opsIncidents .v46-incident-workbench,#appRoot #opsIncidents .v46-incident-capture,#appRoot #opsIncidents .v46-history-panel{display:grid;grid-template-columns:minmax(0,1fr);grid-auto-flow:row;grid-auto-columns:minmax(0,1fr);align-content:start;align-items:start;gap:12px;min-width:0;width:100%;max-width:100%;height:auto;min-height:0}
+#appRoot #opsIncidents .v46-incident-capture,#appRoot #opsIncidents .v46-history-panel{padding:clamp(11px,1.6vw,19px);border:1px solid var(--line);border-radius:14px;background:var(--surface);margin:0}
+#appRoot #opsIncidents .v46-incident-capture>*,#appRoot #opsIncidents .v46-history-panel>*{grid-column:1/-1;min-width:0;max-width:100%}
+#appRoot #opsIncidents .v46-incident-workbench>[hidden],#appRoot #opsIncidents .v46-incident-record[hidden]{display:none!important}
+#appRoot #opsIncidents .v46-title{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;padding:14px 16px;border-radius:11px;background:linear-gradient(115deg,#142d47,#244b6d);color:#fff;min-width:0}
+#appRoot #opsIncidents .v46-title h3{margin:5px 0 4px;color:#fff;font-size:clamp(17px,1.7vw,22px);font-weight:800;letter-spacing:-.025em}
+#appRoot #opsIncidents .v46-title p{margin:0;color:#d3e2ee;font-size:11px;line-height:1.45}
+#appRoot #opsIncidents .v46-eyebrow{font-size:9px;letter-spacing:.15em;font-weight:800;color:#ebc575}
+#appRoot #opsIncidents .v46-title-tag{font-size:10px;font-weight:750;color:#f4d594;background:#ffffff13;border:1px solid #ffffff2b;padding:6px 9px;border-radius:7px;white-space:nowrap}
+#appRoot #opsIncidents .v46-block{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:14px;background:var(--surface-soft,var(--surface));border:1px solid var(--line);border-radius:11px;min-width:0}
+#appRoot #opsIncidents .v46-block-heading{display:flex;align-items:flex-start;gap:9px;min-width:0}
+#appRoot #opsIncidents .v46-block-heading>div{min-width:0}
+#appRoot #opsIncidents .v46-block-heading h4{margin:0 0 3px;color:var(--ink);font-size:14px;font-weight:800;line-height:1.3}
+#appRoot #opsIncidents .v46-block-heading p{margin:0;color:var(--muted);font-size:11px;line-height:1.4}
+#appRoot #opsIncidents .v46-step{display:grid;place-items:center;min-width:30px;height:30px;padding:0 7px;border-radius:8px;background:var(--inc-mist);color:var(--inc-blue);font-size:12px;font-weight:850}
+#appRoot #opsIncidents .v46-form-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:11px 12px;margin:0;min-width:0}
+#appRoot #opsIncidents :is(.v46-narrative,.v46-whys-grid){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;min-width:0}
+#appRoot #opsIncidents .v46-wide{grid-column:1/-1}
+#appRoot #opsIncidents :is(.v46-block,.v46-sensitive,.v46-investigation,.v46-history-toolbar) label{display:grid;gap:6px;align-content:start;min-width:0;font-size:12px;font-weight:700;line-height:1.4;color:var(--ink);letter-spacing:normal;text-transform:none}
+#appRoot #opsIncidents :is(input,select,textarea){width:100%;min-width:0;max-width:100%;min-height:44px;padding:10px 11px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--ink);font-size:13px;line-height:1.4;box-sizing:border-box}
+#appRoot #opsIncidents textarea{min-height:95px;resize:vertical}
+#appRoot #opsIncidents textarea[name="description"]{min-height:112px}
+#appRoot #opsIncidents input::placeholder,#appRoot #opsIncidents textarea::placeholder{color:var(--muted);opacity:.85}
+#appRoot #opsIncidents .v46-sensitive{display:block;border:1px solid var(--line);background:var(--surface);border-radius:11px;min-width:0}
+#appRoot #opsIncidents .v46-sensitive summary{display:flex;align-items:center;gap:9px;padding:12px;min-height:52px;cursor:pointer;list-style:none;min-width:0}
+#appRoot #opsIncidents :is(.v46-sensitive,.v46-incident-record) summary::-webkit-details-marker{display:none}
+#appRoot #opsIncidents .v46-sensitive summary>span:nth-child(2){display:grid;gap:3px;flex:1;min-width:0}
+#appRoot #opsIncidents .v46-sensitive summary strong{font-size:13px;color:var(--ink)}
+#appRoot #opsIncidents .v46-sensitive summary small{font-size:11px;color:var(--muted)}
+#appRoot #opsIncidents .v46-chevron{font-size:17px;color:var(--muted)}
+#appRoot #opsIncidents .v46-sensitive[open] .v46-chevron{transform:rotate(180deg)}
+#appRoot #opsIncidents .v46-sensitive-body{display:grid;gap:10px;padding:0 12px 13px}
+#appRoot #opsIncidents .v46-notice{border:1px solid var(--line);border-left:3px solid var(--inc-amber);border-radius:8px;padding:10px 12px;background:color-mix(in srgb,var(--inc-amber) 7%,var(--surface));color:var(--ink);font-size:11px;line-height:1.5;margin:0;overflow-wrap:anywhere}
+#appRoot #opsIncidents .v46-form-footer{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 0 0;border-top:1px solid var(--line)}
+#appRoot #opsIncidents .v46-form-footer small{font-size:11px;color:var(--muted);line-height:1.45;flex:1 1 220px}
+#appRoot #opsIncidents .v46-buttons{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+#appRoot #opsIncidents :is(.v46-buttons button,.v46-investigation-button,.v46-history-toolbar button){min-height:44px;border-radius:9px;font-size:12px;font-weight:750;white-space:normal;line-height:1.4;max-width:100%}
+#appRoot #opsIncidents .v46-buttons .primary{background:#bd984d;color:#142333;box-shadow:0 4px 12px #00000013;padding-inline:17px}
+#appRoot #opsIncidents .v46-buttons .primary:hover{filter:brightness(1.08)}
+#appRoot #opsIncidents .v46-history-toolbar{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) auto;gap:9px;align-items:end;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--surface-soft)}
+#appRoot #opsIncidents .v46-history-count{margin:0;color:var(--muted);font-size:11px}
+#appRoot #opsIncidents #opsIncidentsList{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-width:0}
+#appRoot #opsIncidents .v46-empty{display:grid;gap:6px;text-align:center;padding:25px 15px;border:1px dashed var(--line);border-radius:11px;color:var(--muted);background:var(--surface-soft);line-height:1.5;min-width:0}
+#appRoot #opsIncidents .v46-empty strong{color:var(--ink);font-size:15px}
+#appRoot #opsIncidents .v46-empty p{margin:0;font-size:12px}
+#appRoot #opsIncidents .v46-incident-record{border:1px solid var(--line);border-radius:11px;background:var(--surface);min-width:0;overflow:hidden}
+#appRoot #opsIncidents .v46-incident-record[open]{border-color:color-mix(in srgb,var(--inc-blue) 40%,var(--line))}
+#appRoot #opsIncidents .v46-record-summary{display:flex;align-items:center;gap:10px;padding:13px;min-width:0;cursor:pointer;list-style:none;flex-wrap:wrap;background:var(--surface-soft)}
+#appRoot #opsIncidents .v46-record-summary:hover{background:color-mix(in srgb,var(--inc-blue) 5%,var(--surface))}
+#appRoot #opsIncidents .v46-record-icon{display:grid;place-items:center;width:34px;height:34px;border-radius:9px;background:color-mix(in srgb,var(--inc-tone) 12%,var(--surface));color:var(--inc-tone);font-size:19px;font-weight:850;flex-shrink:0}
+#appRoot #opsIncidents .v46-record-title{display:grid;gap:4px;flex:1 1 210px;min-width:0}
+#appRoot #opsIncidents .v46-record-title strong{font-size:13px;color:var(--ink);line-height:1.4;overflow-wrap:anywhere}
+#appRoot #opsIncidents .v46-record-title small{font-size:11px;color:var(--muted);line-height:1.4;overflow-wrap:anywhere}
+#appRoot #opsIncidents .v46-record-badges{display:flex;gap:5px;flex-wrap:wrap;align-items:center}
+#appRoot #opsIncidents .v46-badge{font-size:11px;font-weight:750;padding:4px 8px;border-radius:6px;background:color-mix(in srgb,var(--inc-tone) 12%,var(--surface));color:var(--inc-tone);border:1px solid color-mix(in srgb,var(--inc-tone) 18%,var(--line))}
+#appRoot #opsIncidents .v46-record-open{font-size:11px;font-weight:750;color:var(--inc-blue);margin-left:auto;white-space:nowrap}
+#appRoot #opsIncidents .v46-incident-record[open] .v46-record-open span{display:inline-block;transform:rotate(180deg)}
+#appRoot #opsIncidents .v46-record-body{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:13px;border-top:1px solid var(--line);min-width:0}
+#appRoot #opsIncidents .v46-record-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+#appRoot #opsIncidents .v46-record-facts>div{padding:10px;background:var(--surface-soft);border:1px solid var(--line);border-radius:8px;min-width:0}
+#appRoot #opsIncidents .v46-record-facts span{display:block;color:var(--muted);font-size:10px;font-weight:750;margin-bottom:5px}
+#appRoot #opsIncidents .v46-record-facts p{margin:0;color:var(--ink);font-size:12px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}
+#appRoot #opsIncidents .v46-investigation-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;min-width:0;align-items:start}
+#appRoot #opsIncidents .v46-investigation{display:grid;grid-template-columns:minmax(0,1fr);grid-auto-flow:row;align-content:start;gap:10px;background:var(--surface-soft);padding:13px;border:1px solid var(--line);border-radius:10px;min-width:0;margin:0}
+#appRoot #opsIncidents .v46-saved-list{padding:8px 10px 8px 26px;margin:0;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+#appRoot #opsIncidents .v46-investigation-button{justify-self:start}
+#appRoot #opsIncidents :is(button,input,select,textarea,summary):focus-visible{outline:2px solid var(--inc-blue);outline-offset:2px}
+@media(max-width:1150px){#appRoot #opsIncidents .v46-form-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:900px){#appRoot #opsIncidents .v46-form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}#appRoot #opsIncidents .v46-history-toolbar{grid-template-columns:repeat(2,minmax(0,1fr))}#appRoot #opsIncidents .v46-history-toolbar>label:first-child{grid-column:1/-1}}
+@media(max-width:680px){
+body[data-view="opsIncidents"] main>.scope-bar,body[data-view="opsIncidents"] main>.period-bar{padding:8px;gap:7px}
+#appRoot #opsIncidents .v46-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+#appRoot #opsIncidents .v46-metrics article{padding:9px 8px;column-gap:5px}
+#appRoot #opsIncidents .v46-metrics article>small{font-size:9px}
+#appRoot #opsIncidents .v46-metrics article>strong{font-size:20px}
+#appRoot #opsIncidents :is(.v46-form-grid,.v46-narrative,.v46-whys-grid,.v46-investigation-grid,.v46-record-facts,.v46-history-toolbar){grid-template-columns:minmax(0,1fr);gap:10px}
+#appRoot #opsIncidents .v46-title{padding:12px;gap:7px}
+#appRoot #opsIncidents .v46-block,#appRoot #opsIncidents .v46-record-body{padding:10px}
+#appRoot #opsIncidents :is(input,select,textarea){font-size:16px;min-height:44px}
+#appRoot #opsIncidents .v46-buttons{width:100%;justify-content:stretch}
+#appRoot #opsIncidents .v46-buttons button{flex:1 1 130px}
+#appRoot #opsIncidents .v46-buttons .primary{flex:1 1 100%}
+#appRoot #opsIncidents .v46-record-summary{gap:8px;padding:10px}
+#appRoot #opsIncidents .v46-record-title{flex:1 1 150px}
+#appRoot #opsIncidents .v46-record-badges{flex:1 1 100%}
+#appRoot #opsIncidents .v46-record-open{margin-left:0}
+#appRoot #opsIncidents .v46-investigation-button{width:100%;justify-self:stretch}
+}

@@ -177,6 +177,15 @@ function checkWorkbench(view,form,field){
   field.value='';
 }
 checkWorkbench('opsIncidents',incidentForm,incidentForm.elements.area);
+assert(incidentForm.classList.contains('v46-incident-capture'));
+assert.equal(incidentForm.querySelectorAll('.v46-block').length,2);
+assert.equal(incidentForm.querySelector('.v46-sensitive').open,false,'datos sensibles plegados por defecto');
+assert.equal(by('opsIncidentsBody').querySelectorAll('.v46-metrics article').length,4);
+incidentForm.elements.area.value='Temporal sin guardar';by('opsIncidentHistory').click();
+assert.equal(by('opsIncidentsHistoryPanel').hidden,false);by('opsIncidentsCaptureTab').click();assert.equal(incidentForm.elements.area.value,'Temporal sin guardar');
+w.confirm=()=>false;by('opsIncidentReset').click();assert.equal(incidentForm.elements.area.value,'Temporal sin guardar');
+w.confirm=()=>true;by('opsIncidentReset').click();assert.equal(incidentForm.elements.area.value,'');
+
 assert.equal(incidentForm.elements.type.options.length, 6, '6 tipos de incidente');
 incidentForm.elements.type.value = 'casiAccidente';
 incidentForm.elements.date.value = today;
@@ -190,6 +199,12 @@ await until(() => w.SMSafetyOpsUI.state.data.incidents.length === 1 && memory.in
 assert.equal(by('opsIncidentsHistoryPanel').hidden,false);
 assert.equal('diagnostico' in memory.incidents[0], false, 'datos médicos no deben estar en el registro principal');
 assert(memory.incidents[0].sensitiveRef?.hasSensitiveData === true);
+const recordCard=by('opsIncidentsList').querySelector('.v46-incident-record');
+assert(recordCard.open,'la ficha recién registrada se abre');
+const search=by('v46IncidentQuery');search.value='sin coincidencia';search.dispatchEvent(new w.Event('input',{bubbles:true}));assert(recordCard.hidden);
+search.value='montacargas';search.dispatchEvent(new w.Event('input',{bubbles:true}));assert(!recordCard.hidden);
+by('v46IncidentSeverity').value='Baja';by('v46IncidentSeverity').dispatchEvent(new w.Event('change',{bubbles:true}));assert(recordCard.hidden);by('v46IncidentClear').click();assert(!recordCard.hidden);
+
 const whysBox = by('opsIncidentsList').querySelector('[data-incident-whys]');
 assert(whysBox, 'falta el formulario de 5 whys');
 const answers = ['Falta de señalización', 'Velocidad excesiva', 'Sin capacitación', 'Supervisión insuficiente', 'Procedimiento obsoleto'];
@@ -200,6 +215,14 @@ assert.equal(memory.incidents[0].investigation.fiveWhys.length, 5);
 by('opsIncidentsList').querySelector('[data-tree-label]').value='Causa de prueba';
 by('opsIncidentsList').querySelector('[data-incident-tree-save]').click();
 await until(()=>memory.incidents[0].investigation.causalTree?.length===1&&w.SMSafetyOpsUI.state.data.incidents[0].investigation.causalTree?.length===1,'árbol causal');
+const firstNode=memory.incidents[0].investigation.causalTree[0];
+by('opsIncidentsList').querySelector('[data-tree-label]').value='Causa secundaria QA';
+by('opsIncidentsList').querySelector('[data-tree-parent]').value=firstNode.id;
+by('opsIncidentsList').querySelector('[data-incident-tree-save]').click();
+await until(()=>memory.incidents[0].investigation.causalTree?.length===2&&w.SMSafetyOpsUI.state.data.incidents[0].investigation.causalTree?.length===2,'agregar nodo sin sustituir el anterior');
+assert.equal(memory.incidents[0].investigation.causalTree[0].id,firstNode.id);
+assert.equal(memory.incidents[0].investigation.causalTree[1].parentId,firstNode.id);
+
 by('opsIncidentsList').querySelector('[data-action-description]').value='Acción QA';
 by('opsIncidentsList').querySelector('[data-action-responsible]').value='Responsable QA';
 by('opsIncidentsList').querySelector('[data-action-due]').value=nextWeek;
@@ -281,7 +304,9 @@ for (const permissions of [{ops_critical:false}, {}]) {
     w.SMSafetyOpsUI.navigate(view);
     const body = by(view + 'Body');
     assert(body.textContent.includes('Modo de solo consulta'), view + ' anuncia modo de consulta');
-    assert.equal(body.querySelectorAll('form,input,select,textarea,button:not([data-alert-read])').length, 0, view + ' sin controles de escritura');
+    const controls=[...body.querySelectorAll('form,input,select,textarea,button:not([data-alert-read])')];
+    assert.equal(controls.filter(el=>!el.closest('.v46-history-toolbar')).length,0,view+' sin controles de escritura');
+    if(view==='opsIncidents'){assert.equal(controls.length,4,'solo controles locales de consulta');by('v46IncidentClear').click();assert(body.querySelector('.v46-incident-record'));}
   }
   assert.equal(by('opsDashboardBody').querySelectorAll('.advanced-kpi').length, 14);
   assert.equal(by('opsDashboardBody').querySelectorAll('[role="list"]').length, 8);
