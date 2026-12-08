@@ -114,32 +114,81 @@
     function applyPrefs(){document.documentElement.dataset.uiScale=scale;document.documentElement.dataset.uiDensity=density;}
     applyPrefs();
 
+    // v48 · iconografía vectorial propia: líneas redondeadas y acento tonal.
+    // Las figuras son locales, decorativas y no dependen de fuentes ni CDN.
     const icons={
-      dashboard:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
-      clipboard:'M9 4H5v17h14V4h-4 M9 3h6v4H9z M8 12h8 M8 16h6',
-      calendar:'M3 6h18v15H3z M3 10h18 M7 3v6 M17 3v6',
-      check:'M4 5h16v15H4z M7 12l3 3 7-7',
-      chart:'M4 4v16h16 M8 16v-4 M12 16V8 M16 16v-6 M20 16V5',
-      users:'M15 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0z M5 20v-2a7 7 0 0 1 14 0v2 M3 12a3 3 0 0 1 0-6 M21 12a3 3 0 0 0 0-6',
-      bell:'M4 17h16l-2-3V9a6 6 0 0 0-12 0v5z M9 20h6',
-      building:'M3 21h18 M5 21V6h14v15 M9 9h1 M14 9h1 M9 13h1 M14 13h1 M11 21v-4h2v4',
-      shield:'M12 2l8 4v6c0 5-4 8-8 10-4-2-8-5-8-10V6z M8 12l3 3 5-6',
-      alert:'M12 3 2.5 20h19z M12 9v4 M12 16h.01',
-      book:'M12 5v15 M12 6C8 3 5 3 2 4v15c4-1 7 0 10 2 3-2 6-3 10-2V4c-3-1-6-1-10 2',
-      search:'M10.5 3a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15z M16 16l5 5',
-      star:'M12 2l3 6.5 7 1-5 5 1.2 7L12 18l-6.2 3.5 1.2-7-5-5 7-1z',more:'M4 12h.01 M12 12h.01 M20 12h.01',
-      settings:'M4 6h16 M4 12h16 M4 18h16 M8 3v6 M16 9v6 M10 15v6',
-      chevron:'M5 9l7 7 7-7',arrow:'M7 17 17 7 M7 7h10v10',
-      file:'M5 3h10l4 4v14H5z M14 3v5h5 M8 12h8 M8 16h8',
-      edit:'M4 20l5-1 11-11-4-4L5 15z M14 6l4 4',
-      delete:'M4 7h16 M9 7V4h6v3 M6 7l1 14h10l1-14 M10 10v7 M14 10v7',
-      save:'M4 3h14l2 2v16H4z M8 3v7h7V3 M8 21v-7h8v7'
+      dashboard:['M4 3h6a1.5 1.5 0 0 1 1.5 1.5v6H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1ZM14 14h6a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-6Z','M14.5 3H20a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-5.5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1ZM4 13.5h6.5v6.5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-5.5a1 1 0 0 1 1-1Z'],
+      clipboard:['M8 4H5.5A2.5 2.5 0 0 0 3 6.5v13A2.5 2.5 0 0 0 5.5 22h13a2.5 2.5 0 0 0 2.5-2.5v-13A2.5 2.5 0 0 0 18.5 4H16','M10 2h4a2 2 0 0 1 2 2v2a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V4a2 2 0 0 1 2-2ZM7 12h10m-10 5h7'],
+      calendar:['M4 5h16a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z','M7 2v6m10-6v6M2 10h20M7 14h.01M12 14h.01M17 14h.01M7 18h.01M12 18h.01'],
+      check:['M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Z','m7.5 12 3 3 6-6'],
+      chart:['M3 3v17a1 1 0 0 0 1 1h17','M7 17v-4h3v4ZM12 17V9h3v8ZM17 17V5h3v12Z'],
+      users:['M9 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM2 21v-2a7 7 0 0 1 14 0v2Z','M16 4a3.5 3.5 0 0 1 0 7m1 3a5 5 0 0 1 5 5v2'],
+      bell:['M6 9a6 6 0 0 1 12 0v5l2 3a1 1 0 0 1-.8 1.5H4.8A1 1 0 0 1 4 17l2-3Z','M10 21a2.5 2.5 0 0 0 4 0M12 1.5v1.5'],
+      building:['M3 21h18M5 21V4a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v17','M9 7h.01M15 7h.01M9 11h.01M15 11h.01M9 15h.01M15 15h.01M10 21v-3h4v3'],
+      shield:['M12 2 21 6v6c0 5-4 8-9 10-5-2-9-5-9-10V6Z','m8 12 3 3 5-6'],
+      alert:['M10.3 3.8a2 2 0 0 1 3.4 0l8 14a2 2 0 0 1-1.7 3H4a2 2 0 0 1-1.7-3Z','M12 9v4.5m0 3.5h.01'],
+      book:['M12 6C9 3.8 5.5 3 2.5 4.5v15C6 18 9 19 12 21c3-2 6-3 9.5-1.5v-15C18.5 3 15 3.8 12 6Z','M12 6v15M6 8l3 1M6 12l3 1m6-4 3-1m-3 5 3-1'],
+      search:['M10.5 3a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15Z','m16 16 5 5'],
+      star:['M10.9 3.4a1.2 1.2 0 0 1 2.2 0l2.3 5 5.4.6a1.2 1.2 0 0 1 .7 2.1l-4 3.8 1.1 5.2a1.2 1.2 0 0 1-1.8 1.3L12 18.7l-4.8 2.7a1.2 1.2 0 0 1-1.8-1.3l1.1-5.2-4-3.8A1.2 1.2 0 0 1 3.2 9l5.4-.6Z'],
+      more:['','M4.5 12h.01M12 12h.01M19.5 12h.01'],
+      settings:['M3 6h18M3 12h18M3 18h18','M8 3v6m8 0v6m-6 0v6'],
+      chevron:['','m5.5 9 6.5 6.5L18.5 9'],
+      arrow:['','M5 12h14m-5-5 5 5-5 5'],
+      external:['M11 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-6','M14 3h7v7m0-7L10 14'],
+      file:['M6 2h8l6 6v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Z','M14 2v6h6M8 13h8m-8 4h8'],
+      edit:['M4 16 16.5 3.5a2 2 0 0 1 3 0l1 1a2 2 0 0 1 0 3L8 20l-5 1Z','m14 6 4 4'],
+      delete:['M5 6h14l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2Z','M3 6h18M9 6V3h6v3M10 10v8m4-8v8'],
+      save:['M4 3h13l4 4v13a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z','M7 3v7h10V3M7 21v-7h10v7'],
+      clipboardCheck:['M8 4H5.5A2.5 2.5 0 0 0 3 6.5v13A2.5 2.5 0 0 0 5.5 22h13a2.5 2.5 0 0 0 2.5-2.5v-13A2.5 2.5 0 0 0 18.5 4H16','M10 2h4a2 2 0 0 1 2 2v2H8V4a2 2 0 0 1 2-2Zm-3 12 3.5 3.5L17 11'],
+      target:['M12 2a10 10 0 1 0 10 10','M12 6a6 6 0 1 0 6 6m-6 0 8-8m-2 0h2v2'],
+      analytics:['M3 3v16a2 2 0 0 0 2 2h16','m6 15 4-5 4 3 6-8m-4 0h4v4'],
+      hardhat:['M5 15v-3a7 7 0 0 1 14 0v3m-9-11v7m4-7v7M3 15h18v4a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Z','M7 17h10'],
+      permit:['M6 2h8l6 6v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Z','M14 2v6h6M8 12h5m-5 5 2 2 6-6'],
+      contractor:['M4 7h16a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z','M8 7V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v3M2 13h20m-12 0v3h4v-3'],
+      id:['M3 4h18a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Z','M8 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6M4 17a4 4 0 0 1 8 0m3-7h4m-4 4h4'],
+      message:['M5 3h14a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3h-9l-6 3v-3a3 3 0 0 1-2-3V6a3 3 0 0 1 3-3Z','M7 9h10M7 14h6'],
+      training:['M2 8 12 3l10 5-10 5Z','M6 10v7c2 3 10 3 12 0v-7m4-2v8'],
+      report:['M5 2h9l5 5v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Z','M14 2v6h5M7 18v-4m4 4v-7m4 7v-3'],
+      monitor:['M4 3h16a2 2 0 0 1 2 2v13H2V5a2 2 0 0 1 2-2Z','M7 22h10m-5-4v4M5 12h3l2-5 4 7 2-3h3'],
+      incident:['M12 2 21 7v10l-9 5-9-5V7Z','M12 7v6m0 4h.01'],
+      menu:['','M3 5h18M3 12h18M3 19h18'],
+      sun:['M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10Z','M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5'],
+      moon:['M20.8 15A9.5 9.5 0 0 1 9 3.2 9.5 9.5 0 1 0 20.8 15Z','M16 3v5m-2.5-2.5h5'],
+      plus:['','M12 5v14M5 12h14'],
+      close:['','m6 6 12 12M18 6 6 18'],
+      download:['','M12 3v12m-5-5 5 5 5-5M4 16v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4'],
+      upload:['','M12 16V3m-5 5 5-5 5 5M4 16v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4'],
+      refresh:['','M20 10a8 8 0 1 0-2 8M20 3v7h-7'],
+      filter:['M3 4h18l-7 8v7l-4 2v-9Z'],
+      history:['M12 3a9 9 0 1 1-8.3 5.5','M3 3v6h6m3-3v6l4 2'],
+      list:['','M8 5h13M8 12h13M8 19h13M3 5h.01M3 12h.01M3 19h.01'],
+      board:['M3 4h18v16H3Z','M9 4v16m6-16v16'],
+      lock:['M5 10h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2Z','M7 10V7a5 5 0 0 1 10 0v3m-5 5v3'],
+      send:['M3 3 22 12 3 21l4-9Z','M7 12h15'],
+      logout:['M10 3H4a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h6','M12 12h10m-4-4 4 4-4 4'],
+      user:['M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM4 21v-2a8 8 0 0 1 16 0v2Z'],
+      link:['','m9 15 6-6M8 17l-1 1a3.5 3.5 0 0 1-5-5l5-5a3.5 3.5 0 0 1 5 0m0 8a3.5 3.5 0 0 0 5 0l5-5a3.5 3.5 0 0 0-5-5l-1 1'],
+      clock:['M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Z','M12 6v6l4 2'],
+      pause:['M6 4h4v16H6Zm8 0h4v16h-4Z'],
+      camera:['M3 7h4l2-3h6l2 3h4a1 1 0 0 1 1 1v12H2V8a1 1 0 0 1 1-1Z','M12 9a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z'],
+      eye:['M2 12c2-4 5.7-7 10-7s8 3 10 7c-2 4-5.7 7-10 7S4 16 2 12Z','M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z'],
+      inbox:['M3 4h18l1 12v4H2v-4Z','M2 15h6l2 3h4l2-3h6'],
+      eraser:['M3 14 13 4a2 2 0 0 1 3 0l5 5a2 2 0 0 1 0 3l-8 8H8Z','m8 9 9 9M13 20h9'],
+      printer:['M6 3h12v6H6Zm-2 6h16a2 2 0 0 1 2 2v6h-4v5H6v-5H2v-6a2 2 0 0 1 2-2Z','M6 17v-3h12v3m0-5h.01'],
+      qr:['M3 3h7v7H3Zm11 0h7v7h-7ZM3 14h7v7H3Z','M14 14h3v3h4v4h-4m-3 0v-3'],
+      map:['M3 5 9 3l6 2 6-2v16l-6 2-6-2-6 2Z','M9 3v16m6-14v16'],
+      folder:['M3 5h7l2 3h9a1 1 0 0 1 1 1v11H2V6a1 1 0 0 1 1-1Z','M7 13h10']
     };
+    const iconTones={dashboard:'blue',clipboard:'blue',calendar:'violet',check:'green',chart:'cyan',users:'violet',bell:'amber',building:'cyan',shield:'green',alert:'red',book:'violet',search:'blue',star:'amber',settings:'cyan',file:'blue',edit:'blue',delete:'red',save:'green',clipboardCheck:'green',target:'green',analytics:'cyan',hardhat:'amber',permit:'blue',contractor:'violet',id:'cyan',message:'blue',training:'violet',report:'cyan',monitor:'cyan',incident:'red',sun:'amber',moon:'violet',plus:'blue',download:'blue',upload:'blue',refresh:'cyan',filter:'blue',history:'violet',lock:'green',send:'blue',logout:'red',user:'blue',link:'cyan',clock:'amber',pause:'amber',camera:'violet',eye:'blue',inbox:'blue',eraser:'amber',printer:'cyan',qr:'cyan',map:'green',folder:'amber'};
     function icon(name){
       const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
-      svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('class','v22-icon');svg.setAttribute('aria-hidden','true');svg.setAttribute('focusable','false');
-      svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.65');svg.setAttribute('stroke-linecap','round');svg.setAttribute('stroke-linejoin','round');
-      const path=document.createElementNS(svg.namespaceURI,'path');path.setAttribute('d',icons[name]||icons.file);svg.append(path);return svg;
+      if(!Object.prototype.hasOwnProperty.call(icons,name))name='file';
+      svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('class','v22-icon v48-icon');svg.setAttribute('aria-hidden','true');svg.setAttribute('focusable','false');
+      svg.setAttribute('data-icon',name);svg.setAttribute('data-icon-tone',iconTones[name]||'neutral');
+      svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.85');svg.setAttribute('stroke-linecap','round');svg.setAttribute('stroke-linejoin','round');
+      const [base,detail]=icons[name];
+      for(const [d,filled] of [[base,true],[detail,false]])if(d){const p=document.createElementNS(svg.namespaceURI,'path');p.setAttribute('d',d);if(filled&&/z$/i.test(d)){p.setAttribute('fill','currentColor');p.setAttribute('fill-opacity','.13');}svg.append(p);}
+      return svg;
     }
     const sections=[
       ['control','Centro de control',['dashboard','reports','program','actions']],
@@ -149,7 +198,8 @@
       ['gestion','Comunicación y administración',['notices','users','departments']],
       ['otros','Más módulos',[]]
     ];
-    const navIcons={dashboard:'dashboard',reports:'clipboard',program:'calendar',actions:'check',progress:'chart',team:'users',notices:'bell',users:'users',departments:'building',advancedDashboard:'dashboard',advancedInspections:'clipboard',advancedSupervision:'clipboard',advancedFindings:'alert',advancedReports:'calendar',opsControls:'shield',opsIncidents:'alert',opsPermits:'file',opsContractors:'users',opsAlerts:'bell',opsDashboard:'chart'};
+    const navIcons={dashboard:'dashboard',reports:'clipboard',program:'calendar',actions:'clipboardCheck',progress:'analytics',team:'target',notices:'message',users:'id',departments:'building',advancedDashboard:'monitor',advancedInspections:'hardhat',advancedSupervision:'hardhat',advancedFindings:'alert',advancedReports:'report',opsControls:'shield',opsIncidents:'incident',opsPermits:'permit',opsContractors:'contractor',opsAlerts:'bell',opsDashboard:'chart'};
+    const navIcon=node=>navIcons[node.dataset.view]||(node.dataset.trainingSuiteView?'training':node.dataset.normativeView?'book':node.matches('a[href*="biblioteca-nom"]')?'book':'file');
     function sectionOf(node){
       if(node.dataset.trainingSuiteView||node.dataset.normativeView||node.matches('a[href*="biblioteca-nom"]'))return 'normas';
       return sections.find(s=>s[2].includes(node.dataset.view))?.[0]||(node.dataset.view?.startsWith('advanced')?'supervision':node.dataset.view?.startsWith('ops')?'critica':'otros');
@@ -170,7 +220,7 @@
       if(node.tagName==='A'&&node.querySelectorAll('span').length>1)label=node.querySelector('span:last-child').textContent.trim();
       if(node.matches('a[href*="biblioteca-nom"]'))label='Biblioteca NOM · página independiente';
       if(!label)return;
-      let name=navIcons[node.dataset.view]||(sectionOf(node)==='normas'?'book':'file');
+      const name=navIcon(node);
       // Conservar el botón, ID, eventos y contador existentes.
       const badge=node.querySelector('b'),keep=badge?badge:null;
       const caption=document.createElement('span');caption.textContent=label;
@@ -337,7 +387,7 @@
         for(const key of keys){
           const item=map.get(key);if(!item)continue;
           const row=document.createElement('div');row.className='v23-quick-row';
-          const launch=document.createElement('button');launch.type='button';launch.className='v23-quick-launch';launch.textContent=item.title||item.textContent.trim();launch.prepend(icon(navIcons[item.dataset.view]||'book'));launch.addEventListener('click',()=>{if(!permitted(item))return;hideDialog(quickDialog);openModule(item)});row.append(launch);
+          const launch=document.createElement('button');launch.type='button';launch.className='v23-quick-launch';launch.textContent=item.title||item.textContent.trim();launch.prepend(icon(navIcon(item)));launch.addEventListener('click',()=>{if(!permitted(item))return;hideDialog(quickDialog);openModule(item)});row.append(launch);
           if(stars){const star=document.createElement('button');star.type='button';star.className='v23-star';const selected=pref.favorites.includes(key);star.setAttribute('aria-pressed',String(selected));star.setAttribute('aria-label',(selected?'Quitar de favoritos: ':'Añadir a favoritos: ')+launch.textContent);star.title=star.getAttribute('aria-label');star.append(icon('star'));star.addEventListener('click',()=>{if(!permitted(item))return;const current=routePrefs();current.favorites=selected?current.favorites.filter(v=>v!==key):[...current.favorites,key];saveRoutes(current);drawQuick();const next=[...quickBody.querySelectorAll('.v23-star')].find(b=>b.getAttribute('aria-label')===(!selected?'Quitar de favoritos: ':'Añadir a favoritos: ')+launch.textContent);next?.focus()});row.append(star)}
           grid.append(row);
         }
@@ -379,17 +429,83 @@
       if(summaryBody.textContent!==value)summaryBody.textContent=value;
     }
 
-    // Los botones conservan sus eventos y textos. El estado semántico visual es aditivo.
+    // Reemplazar símbolos de interfaz, nunca texto de registros ni estados de negocio.
+    // Se conserva el nodo original, ID, dataset, listeners y nombre accesible.
+    const symbols={'＋':'plus','+':'plus','✓':'check','☑':'check','↧':'download','↓':'download','↑':'upload','☷':'list','▥':'board','▦':'dashboard','▤':'clipboard','♧':'bell','☰':'menu','☀':'sun','☾':'moon','×':'close','✕':'close','↗':'external','→':'arrow','←':'arrow','⌄':'chevron','▾':'chevron','▸':'chevron'};
+    const fixedIcons={menuToggle:'menu',noticeBell:'bell',newReport:'plus',heroNew:'plus',assignRecords:'users',monthlyPdf:'download',allReports:'arrow',addAction:'plus',linkFindings:'link',addPerson:'plus',composeNotice:'message',addUser:'users',addDepartment:'building',retryAccess:'refresh',signInButton:'lock',switchAccount:'users',sessionPanelButton:'clock'};
+    const glyphLabels={menu:'Abrir o cerrar navegación',bell:'Ver alertas',close:'Cerrar',plus:'Agregar',check:'Confirmar',download:'Descargar',upload:'Importar',external:'Abrir',arrow:'Continuar',chevron:'Mostrar detalles',list:'Vista lista',board:'Vista tablero',sun:'Activar modo día',moon:'Activar modo noche',delete:'Eliminar',refresh:'Actualizar'};
+    const prefixGlyph=/^\s*([＋+✓☑↧↓↑☷▥▦▤♧☰☀☾×✕↗→←⌄▾▸])(?=\s|$)/u;
+    const suffixGlyph=/\s+([↗→⌄])\s*$/u;
+    const actionRules=[
+      [/^(?:limpiar|restablecer|reiniciar filtros)/,'eraser'],[/^(?:eliminar|borrar|descartar|quitar)/,'delete'],
+      [/\b(?:pdf|excel|csv)\b|^(?:descargar|exportar)/,'download'],[/^(?:imprimir)/,'printer'],[/^(?:importar|subir|adjuntar|cargar archivo)/,'upload'],
+      [/^(?:autorizar|aprobar|finalizar|verificar|confirmar|cerrar permiso|cerrar control)/,'check'],[/^(?:suspender|pausar)/,'pause'],
+      [/^(?:editar|reabrir|modificar)/,'edit'],[/^(?:guardar)/,'save'],[/^(?:nuevo|nueva|agregar|anadir|registrar|capturar|crear|comenzar|programar)/,'plus'],
+      [/^(?:actualizar|reintentar|recargar)/,'refresh'],[/^(?:ver historial|historial|registros guardados|permisos registrados|contratistas registrados|incidentes registrados|controles registrados)/,'history'],
+      [/^(?:buscar|consultar)/,'search'],[/^(?:filtrar|aplicar filtros)/,'filter'],[/^(?:enviar|publicar)/,'send'],
+      [/^(?:vincular|asociar)/,'link'],[/^(?:ver evidencia|ver ficha|ver detalle|ver requisitos|abrir seguimiento|atender)/,'eye'],
+      [/^(?:cancelar|cerrar)$/,'close'],[/^(?:perfil|cambiar encargado|cambiar de cuenta)/,'user'],[/^(?:sesiones|tiempo de sesion)/,'clock'],[/^(?:salir)/,'logout'],
+      [/^(?:alertas|avisos)/,'bell'],[/^(?:generar qr|etiqueta qr|codigo qr)/,'qr'],[/^(?:ir a|ver todos|abrir modulo|abrir ficha)/,'arrow'],[/^(?:reprogramar|calendario|programa mensual)/,'calendar']
+    ];
+    const launchIcons={risk:'map',incidents:'incident',unit:'building',validity:'clock',calendar:'calendar',qr:'qr',flash:'alert',recurrence:'analytics',recurrences:'analytics',kpi:'chart',dashboard:'monitor',tasks:'clipboardCheck',reports:'report',tareos:'clock',locations:'map',ids:'target'};
+    function directGlyph(b){
+      const nodes=[...b.childNodes].filter(n=>n.nodeType===3);
+      for(const n of nodes){const match=(n.nodeValue||'').match(prefixGlyph);if(match)return [n,match,symbols[match[1]],true];}
+      for(const n of nodes){const match=(n.nodeValue||'').match(suffixGlyph);if(match)return [n,match,symbols[match[1]],false];}
+      return null;
+    }
+    function updateDecoration(b){
+      // Los SVG preexistentes (menú, dashboard, biblioteca, pláticas, QR)
+      // conservan su composición; no se insertan íconos duplicados.
+      if(b.closest('#sidebar nav')||b.matches('[data-v45-day],[data-v45-group],.v45-dep-bar')||b.querySelector('svg:not(.v48-auto)'))return;
+      let text=normalize(b.textContent);const g=directGlyph(b);
+      text=text.replace(prefixGlyph,'').replace(suffixGlyph,'').trim();
+      const semantic=b.matches('.primary,.secondary,.row-edit,.link-button,.resource-button,.text,.theme-button,.notice-button,.sign-out,.close,[role="tab"],[data-field-launch],[data-v40-launch],[data-action-view],[data-notice-tab],#menuToggle,#noticeBell,#signInButton,#switchAccount');
+      let name=fixedIcons[b.id]||(b.matches('.sign-out')?'logout':b.matches('.close')?'close':null);
+      if(b.hasAttribute('data-theme-toggle'))name=/dia/.test(text)?'sun':'moon';
+      if(b.dataset.actionView)name=b.dataset.actionView==='list'?'list':'board';
+      if(b.dataset.fieldLaunch||b.dataset.v40Launch)name=launchIcons[b.dataset.fieldLaunch||b.dataset.v40Launch]||'folder';
+      if(!name&&semantic)name=actionRules.find(([rule])=>rule.test(text))?.[1];
+      if(!name&&g)name=g[2];
+      if(!name&&b.dataset.v48Text===text)name=b.dataset.v48Icon;
+      const old=b.querySelector(':scope > svg.v48-auto');
+      if(!name){if(old){old.remove();delete b.dataset.v48Icon;delete b.dataset.v48Text;}return;}
+      if(g){
+        // El nodo textual original mantiene su identidad: solo quitamos el glifo.
+        const [node,match,,atStart]=g;node.nodeValue=atStart?node.nodeValue.slice(match[0].length).trimStart():node.nodeValue.slice(0,match.index).trimEnd();
+        if(!b.textContent.trim()&&!b.getAttribute('aria-label'))b.setAttribute('aria-label',b.title||glyphLabels[name]||'Acción');
+      }
+      if(!old||old.dataset.icon!==name){
+        const svg=icon(name);svg.classList.add('v48-auto');
+        if(old)old.replaceWith(svg);else b.prepend(svg);
+      }
+      if(b.dataset.v48Icon!==name)b.dataset.v48Icon=name;
+      const label=normalize(b.textContent).trim();if(b.dataset.v48Text!==label)b.dataset.v48Text=label;
+    }
     function decorateActions(){
       for(const b of root.querySelectorAll('main :is(button.primary,button.secondary,button.row-edit,button.link-button),dialog :is(button.primary,button.secondary,button.row-edit,button.link-button)')){
-        const name=normalize(b.textContent);let kind='';let glyph='';
-        if(/eliminar|borrar|descartar/.test(name)){kind='delete';glyph='delete'}
-        else if(/\bpdf\b|\bexcel\b|\bcsv\b|exportar|descargar/.test(name)){kind='export';glyph='file'}
-        else if(/autorizar|aprobar|finalizar|verificar y cerrar|cerrar accion|confirmar/.test(name)){kind='approve';glyph='check'}
-        else if(/editar|reabrir|modificar/.test(name)){kind='edit';glyph='edit'}
-        else if(/guardar|registrar/.test(name)){kind='save';glyph='save'}
-        if(kind){if(b.dataset.uiAction!==kind)b.dataset.uiAction=kind;if(!b.querySelector('svg.v22-icon')&&glyph)b.prepend(icon(glyph))}
-        else if(b.dataset.uiAction){delete b.dataset.uiAction;b.querySelector('svg.v22-icon')?.remove()}
+        const name=normalize(b.textContent);let kind='';
+        if(/eliminar|borrar|descartar/.test(name))kind='delete';
+        else if(/\bpdf\b|\bexcel\b|\bcsv\b|exportar|descargar/.test(name))kind='export';
+        else if(/autorizar|aprobar|finalizar|verificar y cerrar|cerrar accion|confirmar/.test(name))kind='approve';
+        else if(/editar|reabrir|modificar/.test(name))kind='edit';
+        else if(/guardar|registrar/.test(name))kind='save';
+        if(kind){if(b.dataset.uiAction!==kind)b.dataset.uiAction=kind;}
+        else if(b.dataset.uiAction)delete b.dataset.uiAction;
+      }
+      for(const b of root.querySelectorAll('button,a.primary,a.secondary,a.sign-out'))updateDecoration(b);
+      const access=by('accessScreen');if(access)for(const b of access.querySelectorAll('button,a.primary,a.secondary'))updateDecoration(b);
+      const formatIcons={leadership:'target',unsafe:'alert',inspection:'clipboardCheck',pst:'shield',talk:'message',area:'map',areaPlanta:'building',areaMina:'hardhat',eppPlant:'shield',eppWelder:'hardhat',risk:'alert',veo:'eye',observation:'eye',incident:'incident',training:'training',critical:'shield',flash:'alert'};
+      const legacyFormatIcons={'▲':'target','⚠':'alert','Inspect':'clipboardCheck','PST':'shield','Talk':'message','Area':'map','Mina':'hardhat','EPP':'shield','Risk':'alert','VEO':'eye','OBS':'eye','INC':'incident','TRN':'training','◉':'shield','ϟ':'alert'};
+      for(const mark of root.querySelectorAll('.template[data-template] > span:first-child,.kpi-icon,.v33-launch-arrow')){
+        if(mark.querySelector('svg'))continue;
+        const name=mark.matches('.v33-launch-arrow')?'external':formatIcons[mark.parentElement.dataset.template]||legacyFormatIcons[mark.textContent.trim()]||'clipboard';
+        mark.replaceChildren(icon(name));mark.setAttribute('aria-hidden','true');
+      }
+      for(const mark of root.querySelectorAll('.v46-record-icon,.v47-record-icon,.cc-empty > span[aria-hidden="true"],.resource-note > span[aria-hidden="true"]')){
+        if(mark.querySelector('svg'))continue;
+        const name=mark.matches('.resource-note > span')?'book':mark.matches('.v46-record-icon')?'incident':mark.closest('#opsPermits')?'permit':mark.closest('#opsContractors')?'contractor':mark.matches('.cc-empty > span')?'inbox':'shield';
+        mark.replaceChildren(icon(name));
       }
       for(const status of root.querySelectorAll('.editor-footer .status'))if(!status.hasAttribute('role'))status.setAttribute('role','status');
     }
@@ -745,8 +861,8 @@
         +'<div class="v45-toolbar"><label>Departamento <select id="v45Department"><option value="">Todos los departamentos</option>'+depts.map(d=>'<option value="'+safeText(d)+'" '+(d===executiveDepartment?'selected':'')+'>'+safeText(d)+'</option>').join('')+'</select></label><span>'+v45Icon('calendar')+' '+safeText(dateLabel)+'</span><small>Consulta local · datos autorizados</small></div>'
         +'<div class="v24-signal v45-signal" data-tone="'+m.signal+'"><span class="v24-signal-dot" aria-hidden="true"></span><div><strong>'+safeText(m.signalTitle)+'</strong><p>'+safeText(m.signalDetail)+(m.incomplete?' · Alcance incompleto.':'')+' No sustituye una evaluación en campo.</p></div></div>'
         +'<div class="v45-kpis">'+v45Metric('Actividades programadas',showValue(m.programState,m.goal),P?'Meta mensual asignada':stateText(m.programState),'clipboard','blue','program')
-        +v45Metric('Formatos finalizados',showValue(m.reportState,m.reportCounts.done),R?m.reportCounts.draft+' borradores':stateText(m.reportState),'check','green','reports')
-        +v45Metric('Cumplimiento',P?(m.percent===null?'Sin meta':m.percent+'%'):'—',P?m.credit+' actividades acreditadas':stateText(m.programState),'chart','green','progress')
+        +v45Metric('Formatos finalizados',showValue(m.reportState,m.reportCounts.done),R?m.reportCounts.draft+' borradores':stateText(m.reportState),'clipboardCheck','green','reports')
+        +v45Metric('Cumplimiento',P?(m.percent===null?'Sin meta':m.percent+'%'):'—',P?m.credit+' actividades acreditadas':stateText(m.programState),'target','green','progress')
         +v45Metric('Pendientes de meta',P?(m.goal?m.goal-m.credit:'—'):'—',P?(m.goal?'Por acreditar':'Sin meta asignada'):stateText(m.programState),'calendar','amber','program')
         +v45Metric('Acciones vencidas',showValue(m.actionState,counts.overdue),A?counts.soon+' próximas':stateText(m.actionState),'alert','red','actions')
         +v45Metric('Hallazgos críticos',critical,risk.state==='ready'?'Abiertos · alcance actual':stateText(risk.state),'shield','red','advancedFindings')+'</div>'
@@ -796,6 +912,8 @@
     const refresh=()=>{if(scheduled)return;scheduled=true;queueMicrotask(()=>{scheduled=false;updateGroups();updateNotices();decorateActions();updateExecutive();if(root.hidden){if(presentationDialog.open){hideDialog(presentationDialog);clearPresentation()}if(centerDialog.open)hideDialog(centerDialog);if(centerSummary.childNodes.length)centerSummary.replaceChildren();if(centerTable.childNodes.length)centerTable.replaceChildren();if(centerDrill.childNodes.length)centerDrill.replaceChildren();if(reportDialog.open)hideDialog(reportDialog);if(reportPreview.childNodes.length)reportPreview.replaceChildren();if(quickDialog.open)hideDialog(quickDialog);if(quickBody.childNodes.length)quickBody.replaceChildren();setMore(false);if(searchDialog.open)hideDialog(searchDialog);if(prefsDialog.open)hideDialog(prefsDialog);query.value='';if(results.childNodes.length)results.replaceChildren();if(!quota.hidden)quota.hidden=true}})};
     const observer=new MutationObserver(mutations=>{if(mutations.some(m=>!m.target.closest?.('.session-timer')))refresh()});
     observer.observe(root,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden','class']});
+    if(by('accessScreen'))observer.observe(by('accessScreen'),{childList:true,subtree:true,attributes:true,attributeFilter:['hidden','class']});
+    ui.v48=true;
     window.addEventListener('sm:auth',()=>{executiveDepartment='';calendarDay='';if(presentationDialog.open)hideDialog(presentationDialog);clearPresentation();if(centerDialog.open)hideDialog(centerDialog);centerSummary.replaceChildren();centerTable.replaceChildren();centerDrill.replaceChildren();if(reportDialog.open)hideDialog(reportDialog);reportPreview.replaceChildren();reportStatus.textContent='';executiveSignature='';executive.replaceChildren();dashboard.dataset.v24Reports='false';lastActive=null;if(quickDialog.open)hideDialog(quickDialog);if(quickBody.childNodes.length)quickBody.replaceChildren();setMore(false);if(searchDialog.open)hideDialog(searchDialog);if(prefsDialog.open)hideDialog(prefsDialog);if(!quota.hidden)quota.hidden=true;query.value='';if(results.childNodes.length)results.replaceChildren();refresh()});
     window.addEventListener('sm:live',refresh);
   });
