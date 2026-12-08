@@ -781,3 +781,54 @@ main:has(> #dashboard[data-v45="true"]:not([hidden]) .v45-banner)>.scope-bar but
 main:has(> #dashboard[data-v45="true"]:not([hidden]) .v45-banner)>.scope-bar label{min-width:100%}
 #v24Dashboard .v45-toolbar select{min-height:44px}
 }
+
+/* v48 · Iconografía moderna de Centinela, sin dependencias externas.
+   Colores semánticos de apoyo; los textos y estados mantienen su significado. */
+:root {
+  --v48-blue:#2563a3;--v48-cyan:#14747e;--v48-green:#197344;--v48-amber:#a66b12;
+  --v48-violet:#6751a8;--v48-red:#b63846;--v48-neutral:#576b7c;
+}
+:root[data-theme="dark"],[data-theme="dark"] {
+  --v48-blue:#9ac8ff;--v48-cyan:#7bd5df;--v48-green:#8cddb0;--v48-amber:#f0c77c;
+  --v48-violet:#c2adff;--v48-red:#ffa0a2;--v48-neutral:#a9b8c6;
+}
+.v48-icon{display:inline-block;width:19px;height:19px;flex:0 0 auto;vertical-align:middle;overflow:visible;stroke-width:1.85;color:inherit;box-sizing:border-box}
+.v48-icon[data-icon-tone="blue"]{--v48-icon-color:var(--v48-blue)}
+.v48-icon[data-icon-tone="cyan"]{--v48-icon-color:var(--v48-cyan)}
+.v48-icon[data-icon-tone="green"]{--v48-icon-color:var(--v48-green)}
+.v48-icon[data-icon-tone="amber"]{--v48-icon-color:var(--v48-amber)}
+.v48-icon[data-icon-tone="violet"]{--v48-icon-color:var(--v48-violet)}
+.v48-icon[data-icon-tone="red"]{--v48-icon-color:var(--v48-red)}
+.v48-icon[data-icon-tone="neutral"]{--v48-icon-color:var(--v48-neutral)}
+/* En el menú oscuro los tonos se conservan aunque el resto de la aplicación esté en modo claro. */
+#appRoot #sidebar{--v48-blue:#9ac8ff;--v48-cyan:#7bd5df;--v48-green:#8cddb0;--v48-amber:#f0c77c;--v48-violet:#c2adff;--v48-red:#ffa0a2;--v48-neutral:#b5c0cc}
+#appRoot #sidebar .v22-nav-items :is(button,a){gap:10px;padding-block:6px;min-height:42px}
+#appRoot #sidebar .v22-nav-items :is(button,a)>svg.v48-icon{height:32px;width:32px;padding:6px;color:var(--v48-icon-color,#bdcbd8);background:color-mix(in srgb,var(--v48-icon-color,#bdcbd8) 11%,transparent);border:1px solid color-mix(in srgb,var(--v48-icon-color,#bdcbd8) 18%,transparent);border-radius:9px;flex:0 0 32px;transition:background .16s ease,color .16s ease,border-color .16s ease}
+#appRoot #sidebar .v22-nav-items :is(button,a):hover>svg.v48-icon{background:color-mix(in srgb,var(--v48-icon-color,#bdcbd8) 22%,transparent);border-color:color-mix(in srgb,var(--v48-icon-color,#bdcbd8) 34%,transparent)}
+#appRoot #sidebar .v22-nav-items button.active>svg.v48-icon{color:#f6d895;background:#e1b76624;border-color:#e8bb6d58}
+#appRoot #sidebar .v22-nav-heading svg.v48-icon{width:15px;height:15px;color:#a7b8c5}
+#appRoot :is(.v22-tool,.v23-quick-launch,.v22-search-result,.notice-button,.theme-button,.menu-toggle)>.v48-icon{color:var(--v48-icon-color,var(--ink))}
+#appRoot .v23-quick-launch>.v48-icon{width:28px;height:28px;padding:5px;border-radius:7px;background:color-mix(in srgb,var(--v48-icon-color,var(--ink)) 11%,var(--surface));flex:0 0 28px}
+#appRoot .v23-star .v48-icon{color:var(--v48-amber)}
+#appRoot :is(button.secondary,button.row-edit,button.link-button,button.text,button.close,a.secondary):not([data-ui-action="approve"])>.v48-auto{color:var(--v48-icon-color,currentColor)}
+#appRoot :is(button.primary,[data-ui-action="approve"])>.v48-auto{color:inherit}
+#appRoot button[data-v48-icon]:not(.v22-tool):not(.template):not(.v33-launch-grid button):not(.close):not(.menu-toggle),#appRoot a[data-v48-icon],#accessScreen button[data-v48-icon],#accessScreen a[data-v48-icon]{display:inline-flex;align-items:center;justify-content:center;gap:7px}
+#appRoot button[data-v48-icon][hidden],#appRoot a[data-v48-icon][hidden],#accessScreen [data-v48-icon][hidden]{display:none!important}
+#appRoot .v45-kpi-icon{width:34px;height:34px;border-radius:10px}
+#appRoot .v45-kpi-icon svg.v48-icon{width:21px;height:21px}
+#appRoot .v45-shortcut svg.v48-icon{width:30px;height:30px;padding:4px;border-radius:8px;background:color-mix(in srgb,currentColor 10%,transparent)}
+#appRoot .v45-panel-head svg.v48-icon{width:19px;height:19px}
+#appRoot .v33-launch-grid button>svg.v48-icon{color:var(--v48-icon-color,var(--ink));width:32px;height:32px;padding:5px;background:color-mix(in srgb,var(--v48-icon-color,var(--ink)) 12%,var(--surface));border-radius:9px}
+#appRoot .v33-launch-arrow svg{width:16px;height:16px}
+#appRoot :is(.template>span:first-child,.kpi-icon) svg.v48-icon{width:24px;height:24px;color:var(--v48-icon-color,var(--accent-text))}
+#appRoot .template>span:first-child{min-width:42px;min-height:42px;display:inline-grid;place-items:center;border-radius:11px;background:var(--surface-soft)}
+#appRoot :is(.v46-record-icon,.v47-record-icon) svg.v48-icon{width:22px;height:22px}
+#appRoot .cc-empty svg.v48-icon{width:30px;height:30px;color:var(--v48-blue)}
+.resource-module .resource-icon,.resource-dialog .resource-icon,.resource-public .resource-icon{stroke-width:1.85}
+.resource-module .resource-mast-icon .resource-icon{width:32px;height:32px}
+.resource-note>span .v48-icon{width:20px;height:20px;color:var(--accent-text)}
+#accessScreen .access-card>a[data-v48-icon]{width:100%}
+#accessScreen :is(.secondary,.text)>.v48-icon{color:var(--v48-icon-color,currentColor)}
+@media(min-width:801px){body.sidebar-collapsed #appRoot #sidebar .v22-nav-items :is(button,a){padding:6px 0}body.sidebar-collapsed #appRoot #sidebar .v22-nav-items :is(button,a)>svg.v48-icon{width:34px;height:34px;flex-basis:34px}}
+@media(max-width:800px){#appRoot .v22-nav-items :is(button,a){min-height:44px}#appRoot .v48-icon{flex-shrink:0}#appRoot .v45-kpi-icon{width:30px;height:30px}#appRoot .v45-kpi-icon svg.v48-icon{width:19px;height:19px}}
+@media(prefers-reduced-motion:reduce){#appRoot #sidebar .v48-icon{transition:none}}

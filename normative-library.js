@@ -1,7 +1,31 @@
 import {searchStandards,referenceSnapshot,officialSource} from './regulatory-core.js';
 
 const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const icon=(name)=>`<svg class="resource-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${({book:'<path d="M4 5h6a3 3 0 0 1 3 3v13a4 4 0 0 0-4-4H4zM20 5h-4a3 3 0 0 0-3 3m0 13a4 4 0 0 1 4-4h3V5"/>',file:'<path d="M7 3h7l5 5v13H7zM14 3v6h5M10 13h6m-6 4h6"/>',external:'<path d="M13 5h6v6m0-6-9 9M19 13v6H5V5h6"/>',search:'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/>',calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m4 6h3"/>',users:'<circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 4v2"/>',edit:'<path d="m15 4 5 5-11 11H4v-5zM12 7l5 5"/>',refresh:'<path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/>',download:'<path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/>',check:'<path d="m5 12 4 4L19 6"/>'})[name]||''}</svg>`;
+// Iconografía local v48: mismo trazo, acento y proporciones que Centinela.
+const resourceShapes={
+ book:['M12 6C9 3.8 5.5 3 2.5 4.5v15C6 18 9 19 12 21c3-2 6-3 9.5-1.5v-15C18.5 3 15 3.8 12 6Z', 'M12 6v15M6 8l3 1M6 12l3 1m6-4 3-1m-3 5 3-1'],
+ file:['M6 2h8l6 6v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Z', 'M14 2v6h6M8 13h8m-8 4h8'],
+ external:['M11 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-6', 'M14 3h7v7m0-7L10 14'],
+ search:['M10.5 3a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15Z', 'm16 16 5 5'],
+ calendar:['M4 5h16a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z', 'M7 2v6m10-6v6M2 10h20M7 14h.01M12 14h.01M17 14h.01M7 18h.01M12 18h.01'],
+ users:['M9 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM2 21v-2a7 7 0 0 1 14 0v2Z', 'M16 4a3.5 3.5 0 0 1 0 7m1 3a5 5 0 0 1 5 5v2'],
+ edit:['M4 16 16.5 3.5a2 2 0 0 1 3 0l1 1a2 2 0 0 1 0 3L8 20l-5 1Z', 'm14 6 4 4'],
+ refresh:['', 'M20 10a8 8 0 1 0-2 8M20 3v7h-7'],
+ download:['', 'M12 3v12m-5-5 5 5 5-5M4 16v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4'],
+ check:['M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Z', 'm7.5 12 3 3 6-6'],
+ sun:['M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10Z', 'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5'],
+ moon:['M20.8 15A9.5 9.5 0 0 1 9 3.2 9.5 9.5 0 1 0 20.8 15Z', 'M16 3v5m-2.5-2.5h5'],
+ close:['', 'm6 6 12 12M18 6 6 18'],
+ plus:['', 'M12 5v14M5 12h14'],
+ training:['M2 8 12 3l10 5-10 5Z', 'M6 10v7c2 3 10 3 12 0v-7m4-2v8'],
+ clock:['M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Z', 'M12 6v6l4 2'],
+ alert:['M10.3 3.8a2 2 0 0 1 3.4 0l8 14a2 2 0 0 1-1.7 3H4a2 2 0 0 1-1.7-3Z', 'M12 9v4.5m0 3.5h.01'],
+ permit:['M6 2h8l6 6v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Z', 'M14 2v6h6M8 12h5m-5 5 2 2 6-6'],
+};
+const icon=name=>{
+ const shape=Object.prototype.hasOwnProperty.call(resourceShapes,name)?resourceShapes[name]:resourceShapes.file;
+ return `<svg class="resource-icon v48-icon" data-icon="${Object.prototype.hasOwnProperty.call(resourceShapes,name)?name:'file'}" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">${shape.map((d,i)=>d?`<path d="${d}"${!i&&/z$/i.test(d)?' fill="currentColor" fill-opacity=".13"':''}/>`:'').join('')}</svg>`;
+};
 export {icon as resourceIcon};
 
 // Scoped native dialog shared by the two knowledge modules. Only the body scrolls.
@@ -9,7 +33,7 @@ export function resourceDialog(dom,{title,kicker,content,footer='',id='',readOnl
  const dialog=dom.createElement('dialog'),trigger=dom.activeElement;
  dialog.className='resource-dialog';if(id)dialog.id=id;
  dialog.setAttribute('aria-labelledby','resourceDialogTitle');
- dialog.innerHTML=`<form class="resource-dialog-form"><div class="dialog-top"><div><span class="eyebrow">${escape(kicker)}</span><h2 id="resourceDialogTitle">${escape(title)}</h2></div><button class="close" type="button" aria-label="Cerrar ventana">×</button></div><div class="editor-scroll">${content}<p class="resource-error" data-error role="status"></p></div><div class="editor-footer"><button class="secondary" type="button" data-resource-close>${readOnly?'Cerrar':'Cancelar'}</button>${footer}</div></form>`;
+ dialog.innerHTML=`<form class="resource-dialog-form"><div class="dialog-top"><div><span class="eyebrow">${escape(kicker)}</span><h2 id="resourceDialogTitle">${escape(title)}</h2></div><button class="close" type="button" aria-label="Cerrar ventana">${icon('close')}</button></div><div class="editor-scroll">${content}<p class="resource-error" data-error role="status"></p></div><div class="editor-footer"><button class="secondary" type="button" data-resource-close>${readOnly?'Cerrar':'Cancelar'}</button>${footer}</div></form>`;
  dom.body.append(dialog);
  let busy=false,removed=false;
  const cleanup=()=>{if(removed)return;removed=true;dialog.remove();if(trigger?.isConnected)trigger.focus({preventScroll:true});};
@@ -30,7 +54,7 @@ export function resourceDialog(dom,{title,kicker,content,footer='',id='',readOnl
  return {dialog,form,error,close,save};
 }
 const safePdf=v=>/^\/assets\/nom-pdfs\/[A-Za-z0-9.-]+\.pdf$/.test(v.localPdf||'')?v.localPdf:null;
-const pdfLink=(v,primary=false)=>safePdf(v)?`<a class="${primary?'primary':'secondary'} resource-button" href="${escape(safePdf(v))}" target="_blank" rel="noopener noreferrer">${icon('file')} Abrir PDF <span aria-hidden="true">↗</span></a>`:'';
+const pdfLink=(v,primary=false)=>safePdf(v)?`<a class="${primary?'primary':'secondary'} resource-button" href="${escape(safePdf(v))}" target="_blank" rel="noopener noreferrer">${icon('file')} Abrir PDF</a>`:'';
 const sourceLink=v=>officialSource(v.sourceUrl)?`<a class="secondary resource-button" href="${escape(v.sourceUrl)}" target="_blank" rel="noopener noreferrer">${icon('external')} Fuente oficial</a>`:'';
 const verified=v=>(v.requirements||[]).filter(r=>r.verified!==false&&r.verifiedAt&&r.verifiedBy&&!/autom[aá]tic/i.test(r.verifiedBy)&&officialSource(r.sourceUrl)).length;
 export function mountNomCatalog({catalog,root,document:dom=document,standalone=false}){

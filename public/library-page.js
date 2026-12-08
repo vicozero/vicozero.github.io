@@ -1,8 +1,8 @@
-import {mountNomCatalog} from './normative-library.js';
+import {mountNomCatalog,resourceIcon} from './normative-library.js';
 const by=id=>document.getElementById(id);
 function setTheme(value){
  document.documentElement.dataset.theme=value;
- const dark=value==='dark',button=by('libraryTheme');button.textContent=dark?'☀ Día':'☾ Noche';
+ const dark=value==='dark',button=by('libraryTheme');button.innerHTML=resourceIcon(dark?'sun':'moon')+(dark?' Día':' Noche');
  button.setAttribute('aria-label',dark?'Activar modo día':'Activar modo noche');button.setAttribute('aria-pressed',String(dark));
 }
 let theme='light';try{theme=localStorage.getItem('sm-theme')==='dark'?'dark':'light';}catch{}
@@ -16,5 +16,6 @@ async function load(){
   mountNomCatalog({catalog,root:by('nomPublicCatalog'),document,standalone:true});
  }catch(error){by('nomPublicCatalog').hidden=true;by('nomError').hidden=false;by('nomErrorText').textContent='No se pudo cargar la biblioteca: '+error.message;}
 }
+by('nomRetry').innerHTML=resourceIcon('refresh')+' Reintentar';
 by('nomRetry').onclick=load;
 await load();
