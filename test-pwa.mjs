@@ -7,7 +7,7 @@ const html=fs.readFileSync('index.html','utf8');
 const css=fs.readFileSync('phase3.css','utf8');
 const manifest=JSON.parse(fs.readFileSync('manifest.webmanifest','utf8'));
 
-assert.match(sw,/sm-seguridad-v47/);
+assert.match(sw,/sm-seguridad-v48/);
 const shell=sw.slice(sw.indexOf('const APP_SHELL'),sw.indexOf('];',sw.indexOf('const APP_SHELL')));
 for(const file of ['advanced-core.js','advanced-pdf.js','advanced-ui.js','safety-ops-core.js','safety-ops-export.js','safety-ops-ui.js','field-core.js','field-qr.js','field-ui.js','field.css','management.js'])assert(shell.includes(`'/${file}'`),`Falta ${file} en APP_SHELL`);
 assert(sw.includes("cache.addAll(APP_SHELL.map(path => new Request(new URL(path, self.location.origin), {cache:'reload'})))"),'Precache debe evitar caché HTTP anterior');
@@ -51,4 +51,4 @@ assert.equal(manifest.lang,'es-MX');
 assert.equal(manifest.display,'standalone');
 assert.equal(manifest.scope,'/');
 assert(manifest.icons.some(icon=>icon.purpose==='maskable'));
-console.log('PWA y accesibilidad: caché v47 sin API ni sincronización insegura, shell responsive, foco visible y manifiesto válido: OK');
+console.log('PWA y accesibilidad: caché v48 sin API ni sincronización insegura, shell responsive, foco visible y manifiesto válido: OK');
