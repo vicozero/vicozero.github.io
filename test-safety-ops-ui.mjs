@@ -71,8 +71,8 @@ const until = async (condition, label) => {
 };
 const submit = form => form.dispatchEvent(new w.Event('submit', {bubbles: true, cancelable: true}));
 const VIEWS = ['opsControls','opsIncidents','opsPermits','opsContractors','opsAlerts','opsDashboard'];
-const today = new Date().toISOString().slice(0, 10);
-const nextWeek = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+const today = w.SMSafetyOpsCore.today();
+const nextWeek = new Date(Date.parse(today+'T00:00:00Z') + 7 * 86400000).toISOString().slice(0, 10);
 
 await until(() => w.SMSafetyOpsUI?.state.loaded, 'carga de /api/ops');
 assert(apiCalls.some(call => call.path === '/api/ops' && call.method === 'GET'), 'GET /api/ops tras autenticación');
@@ -112,6 +112,12 @@ by('ccHistoryTab').click();assert.equal(by('ccHistoryPanel').hidden,false);asser
 assert.equal(by('ccHistoryTab').getAttribute('aria-selected'),'true');
 by('ccCaptureTab').click();assert.equal(by('ccCapturePanel').hidden,false);assert.equal(by('opsControlsForm'),controlForm,'los botones no deben regenerar la vista');assert.equal(controlForm.elements.area.value,'Dato temporal de prueba','cambiar de vista conserva captura');
 
+assert(controlForm.classList.contains('v47-capture'));
+by('opsControlsGoHistory').click();assert.equal(by('ccHistoryPanel').hidden,false);
+by('ccHistoryTab').dispatchEvent(new w.KeyboardEvent('keydown',{key:'ArrowLeft',bubbles:true}));
+assert.equal(by('ccCapturePanel').hidden,false);assert.equal(controlForm.elements.area.value,'Dato temporal de prueba');
+w.confirm=()=>false;by('opsControlsResetCapture').click();assert.equal(controlForm.elements.area.value,'Dato temporal de prueba');
+w.confirm=()=>true;by('opsControlsResetCapture').click();assert.equal(controlForm.elements.area.value,'');
 assert.equal(controlForm.elements.categoryId.options.length, 18, '18 categorías de control');
 controlForm.elements.categoryId.value = 'loto';
 controlForm.elements.categoryId.dispatchEvent(new w.Event('change', {bubbles: true}));
@@ -144,6 +150,7 @@ assert.equal(memory.criticalControls[0].status, 'No cumple');
 assert.equal(by('ccHistoryPanel').hidden,false,'tras guardar aparece historial');
 assert.equal(by('ccCapturePanel').hidden,true);
 assert(memory.criticalControls[0].failedCount >= 1);
+checkV47History('opsControls','Taller','No cumple');
 await until(() => w.SMSafetyOpsUI.state.alerts.some(alert => alert.type === 'controlCriticoFallido'), 'alerta de control');
 assert(by('opsControlsBody').textContent.includes('Control crítico incumplido'), 'la alerta del control debe mostrarse');
 assert(by('opsControlsBody').textContent.includes('verificación documentada'));
@@ -237,7 +244,30 @@ w.document.querySelector('[data-view="opsPermits"]').click();
 assert.deepEqual(Array.from(w.SMSafetyOpsUI.state.authorizers), [], 'la lista de autorizadores inicia vacía');
 const permitForm = by('opsPermitForm');
 assert(permitForm, 'falta el formulario de permisos');
+function checkV47Capture(view,form,field){
+  assert(form.classList.contains('v47-capture'));
+  assert(form.querySelectorAll('.v47-block').length>=3);
+  assert.equal(by(view+'Body').querySelectorAll('.v47-metrics article').length,4);
+  field.value='Temporal QA';by(view+'GoHistory').click();
+  assert.equal(by(view+'HistoryPanel').hidden,false);by(view+'CaptureTab').click();assert.equal(field.value,'Temporal QA');
+  w.confirm=()=>false;by(view+'ResetCapture').click();assert.equal(field.value,'Temporal QA');
+  w.confirm=()=>true;by(view+'ResetCapture').click();assert.equal(field.value,'');
+}
+function checkV47History(view,searchText,recordStatus){
+  const body=by(view+'Body'),card=body.querySelector('.v47-record'),bar=body.querySelector('.v47-history-toolbar');
+  assert(card?.open,'ficha guardada abierta');
+  const q=bar.querySelector('input'),select=bar.querySelector('select'),clear=bar.querySelector('button');
+  const priorWrites=apiCalls.filter(call=>call.method==='POST').length;
+  q.value='sin coincidencia QA 999';q.dispatchEvent(new w.Event('input',{bubbles:true}));assert(card.hidden);
+  q.value=searchText;q.dispatchEvent(new w.Event('input',{bubbles:true}));assert(!card.hidden);
+  select.value=recordStatus;select.dispatchEvent(new w.Event('change',{bubbles:true}));assert(!card.hidden);
+  clear.click();assert.equal(q.value,'');assert.equal(select.value,'');assert(!card.hidden);
+  assert.equal(apiCalls.filter(call=>call.method==='POST').length,priorWrites,'filtros sin escritura');
+}
 checkWorkbench('opsPermits',permitForm,permitForm.elements.activity);
+checkV47Capture('opsPermits',permitForm,permitForm.elements.activity);
+assert.equal(permitForm.elements.hazards.tagName,'TEXTAREA');
+
 assert(by('opsAuthorizers').closest('details'));
 permitForm.elements.activity.value = 'Trabajo en caliente';
 permitForm.elements.departmentId.value = 'mantenimiento';
@@ -253,6 +283,7 @@ submit(permitForm);
 await until(() => w.SMSafetyOpsUI.state.data.workPermits.length === 1 && memory.workPermits.length === 1, 'creación de permiso');
 assert.equal(by('opsPermitsHistoryPanel').hidden,false);
 assert(by('opsPermitsBody').textContent.includes('constancia de revisión — no firma electrónica'));
+checkV47History('opsPermits','Trabajo en caliente','Borrador');
 by('opsPermitsList').querySelector('[data-permit-submit]').click();
 await until(() => w.SMSafetyOpsUI.state.data.workPermits[0]?.status === 'En revision' && memory.workPermits[0].status === 'En revision', 'envío a revisión');
 let row = by('opsPermitsList').querySelector('[data-permit-row]');
@@ -270,16 +301,20 @@ row = by('opsPermitsList').querySelector('[data-permit-row]');
 row.querySelector('[data-permit-authorizer]').value = 'aut-1';
 row.querySelector('[data-permit-authorize]').click();
 await until(() => w.SMSafetyOpsUI.state.data.workPermits[0]?.status === 'Autorizado' && memory.workPermits[0].status === 'Autorizado', 'autorización configurada');
-assert(by('opsPermitsBody').textContent.includes('VIGENTE'), 'un permiso autorizado vigente debe mostrar VIGENTE');
+assert.equal(by('opsPermitsList').querySelector('.v47-badge').textContent,'VIGENTE','permiso autorizado dentro de su vigencia');
+assert.equal(by('opsPermitsBody').querySelectorAll('.v47-metrics strong')[1].textContent,'1');
 row=by('opsPermitsList').querySelector('[data-permit-row]');row.querySelector('[data-permit-reason]').value='Suspensión QA';
 row.querySelector('[data-permit-suspend]').click();await until(()=>memory.workPermits[0].status==='Suspendido'&&w.SMSafetyOpsUI.state.data.workPermits[0].status==='Suspendido','suspender permiso');
 by('opsPermitsList').querySelector('[data-permit-close]').click();await until(()=>memory.workPermits[0].status==='Cerrado'&&w.SMSafetyOpsUI.state.data.workPermits[0].status==='Cerrado','cerrar permiso');
 
 w.document.querySelector('[data-view="opsContractors"]').click();
 const contractorForm=by('opsContractorForm');checkWorkbench('opsContractors',contractorForm,contractorForm.elements.name);
+checkV47Capture('opsContractors',contractorForm,contractorForm.elements.name);
+assert.equal(contractorForm.elements.documents.tagName,'TEXTAREA');
 for(const [key,value] of Object.entries({name:'Contratista QA',identifier:'CT-QA',responsible:'Responsable QA',departmentId:'mina'}))contractorForm.elements[key].value=value;
 by('opsContractorSave').click();await until(()=>memory.contractors.length===1&&w.SMSafetyOpsUI.state.data.contractors.length===1,'registrar contratista');
 assert.equal(by('opsContractorsHistoryPanel').hidden,false);
+checkV47History('opsContractors','Contratista QA','En evaluacion');
 // v31: only update an existing dated item, not its authorization or other fields.
 w.eval(fs.readFileSync('field-core.js','utf8'));
 memory.contractors=[{id:'qa-contractor',name:'QA',departmentId:'mina',ownerAccountId:'qa-admin',revision:3,documents:[{id:'doc',name:'Documento QA',validUntil:today}],authorizedPersonnel:[{id:'person',role:'Operador',active:true}]}];
@@ -305,7 +340,8 @@ for (const permissions of [{ops_critical:false}, {}]) {
     const body = by(view + 'Body');
     assert(body.textContent.includes('Modo de solo consulta'), view + ' anuncia modo de consulta');
     const controls=[...body.querySelectorAll('form,input,select,textarea,button:not([data-alert-read])')];
-    assert.equal(controls.filter(el=>!el.closest('.v46-history-toolbar')).length,0,view+' sin controles de escritura');
+    assert.equal(controls.filter(el=>!el.closest('.v46-history-toolbar,.v47-history-toolbar')).length,0,view+' sin controles de escritura');
+    if(['opsControls','opsPermits','opsContractors'].includes(view)){assert.equal(controls.length,3,'solo controles locales de consulta v47');body.querySelector('.v47-history-toolbar button').click();assert(body.querySelector('.v47-record'));}
     if(view==='opsIncidents'){assert.equal(controls.length,4,'solo controles locales de consulta');by('v46IncidentClear').click();assert(body.querySelector('.v46-incident-record'));}
   }
   assert.equal(by('opsDashboardBody').querySelectorAll('.advanced-kpi').length, 14);
@@ -322,6 +358,15 @@ assert(by('opsControlsForm'), 'el permiso explícito conserva la captura');
 w.AUTH.user.active = false;
 w.SMSafetyOpsUI.navigate('opsControls');
 assert.equal(by('opsControlsForm'), null, 'una cuenta inactiva no puede capturar');
+// Un fallo de consulta no se disfraza de cero registros.
+w.SMSafetyOpsUI.state.unavailableCollections=['workPermits','contractors','criticalControls'];
+for(const view of ['opsPermits','opsContractors','opsControls']){
+  w.SMSafetyOpsUI.navigate(view);
+  const body=by(view+'Body');
+  assert(body.textContent.includes('Consulta no disponible'));
+  assert.equal(body.querySelector('.v47-record'),null);
+  assert([...body.querySelectorAll('.v47-metrics strong,.cc-kpi strong')].every(el=>el.textContent==='—'));
+}
 assert.deepEqual(errors, [], 'sin errores de consola ni jsdom');
 dom.window.close();
 console.log('UI de operación crítica: 6 vistas, control con alerta y verificación, incidente con 5 whys, permiso sin autorizadores por defecto y tablero con 14 KPIs: OK');
