@@ -68,3 +68,21 @@
     :is(#appRoot,dialog) :is(.fields,.action-editor-grid,.v22-pref-grid,.advanced-form-grid,.v47-fields,.v40-check-grid,.cc-form-grid)>* {grid-column:1/-1!important}
   }
 }
+@media screen {
+  #appRoot .v45-banner .eyebrow, #appRoot .v45-banner>div>span:first-child {font-size:var(--caption)!important;letter-spacing:.04em}
+  #appRoot main :is(.period-bar,.scope-bar) label {overflow-wrap:normal;flex-wrap:wrap}
+  #appRoot .v45-banner-actions button {flex:1 1 14em;justify-content:center;overflow-wrap:normal}
+  #appRoot .v45-banner-actions {min-width:0;max-width:100%}
+  @media(max-width:800px) {
+    #appRoot main :is(.period-bar,.scope-bar) label {
+      display:grid!important;grid-template-columns:minmax(0,1fr);gap:4px;flex:1 1 100%!important;width:100%;
+    }
+    #appRoot main :is(.period-bar,.scope-bar) label :is(input,select) {
+      width:100%!important;max-width:100%!important;padding-inline:8px;
+    }
+    #appRoot main .v45-banner-actions {width:100%;display:grid;grid-template-columns:minmax(0,1fr)}
+    #appRoot main .v45-banner-actions button {width:100%;min-width:0}
+    #appRoot #sidebar {width:min(90vw,340px);max-width:90vw}
+    #appRoot #sidebar nav :is(a,button) span {overflow-wrap:break-word}
+  }
+}
