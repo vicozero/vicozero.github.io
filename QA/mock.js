@@ -5,7 +5,7 @@ export const doc=(_,k,id)=>[k,id],collection=(_,k)=>k,where=()=>true,query=k=>k,
 export const getDoc=async ([k,id])=>({data:()=>k==='profiles'?profiles[id]:{administratorUid:'ad'}});
 export async function getDocsFromServer(k){
  if(localStorage.uid!=='ad')throw Error();
- const data=k==='departments'?deps:k==='profiles'?profiles:JSON.parse(localStorage.events||'{}');
+ const data=k==='departments'?deps:k==='profiles'?(localStorage.empty?{ad:profiles.ad}:profiles):JSON.parse(localStorage.events||'{}');
  return {docs:Object.entries(data).map(([id,d])=>({id,data:()=>({...d,createdAt:{toMillis:()=>d.createdAt}})}))}
 }
 export async function setDoc([k,id],d){
