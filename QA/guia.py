@@ -18,6 +18,7 @@ def route(r):
  if u.netloc!='centinela.test':return r.abort()
  if u.path.startswith('/api/'):
   if r.request.method!='GET':writes.append(u.path);return r.abort()
+  if u.path.split('/')[-1] in ['plans','reports','actions','notices','users']:return r.fulfill(json=[])
   return r.fulfill(json={**data,'data':data})
  if u.path=='/':return r.fulfill(content_type='text/html',body=html)
  path=pathlib.Path(u.path[1:])
@@ -38,6 +39,7 @@ with sync_playwright() as pw:
    if not box:return
    p.screenshot(path=out/(name+'.jpg'),type='jpeg',quality=88,clip={'x':max(0,box['x']),'y':max(0,box['y']),'width':min(1440-max(0,box['x']),box['width']),'height':min(1050-max(0,box['y']),box['height'],520)},animations='disabled')
   except Exception as e:print('missing',name,str(e)[:80])
+ p.add_style_tag(content="header:not(.v45-banner){position:static!important}#sync,#folio,.session-timer{visibility:hidden!important}")
  p.locator('.access-card').evaluate('(c,v)=>c.innerHTML=v',login)
  shot('login','.access-card')
  p.evaluate("""u=>{window.AUTH={user:u};window.ACCOUNT_USERS=[];window.ACCOUNT_DIRECTORY=[];window.SM_SCOPE_ACCOUNT='';document.body.dataset.role=u.role;document.querySelector('#accessScreen').hidden=true;document.querySelector('#appRoot').hidden=false}""",user)
@@ -53,6 +55,9 @@ with sync_playwright() as pw:
  def close():
   p.evaluate("()=>document.querySelectorAll('dialog[open]').forEach(e=>e.close())")
  shot('header','header')
+ for t in p.locator('#templates [data-template]').evaluate_all("bs=>bs.map(b=>b.dataset.template)"):
+  press('#newReport');press('[data-template="'+t+'"]');shot('fmt-'+t,'#editor');close()
+ press('#newReport');press('[data-template="leadership"]');shot('save','#editor .editor-footer');close()
  shot('dashboard','.v45-banner')
  for i in ['v22PrefsButton','v25ReportOpen','v26CenterOpen','newReport','v22SearchButton','v23QuickButton']:
   press('#'+i);shot(i,'dialog[open]');close()
@@ -63,9 +68,12 @@ with sync_playwright() as pw:
   if k=='dashboard':continue
   press('nav [data-view="'+k+'"]')
   shot(k,'#'+k)
+  if k=='notices':press('#v27ShiftNew');shot('shift','#v27ShiftDialog');close()
   for sub in {'actions':'addAction','users':'addUser','team':'addPerson','departments':'addDepartment','notices':'composeNotice'}.get(k,'').split():
    press('#'+sub);shot(sub,'dialog[open]');close()
  for k,t in [('trainingSuite','training-suite'),('normativeLibrary','normative')]:
   press('[data-'+t+'-view]');shot(k,'#'+k)
+ press('nav [data-view="dashboard"]')
+ p.set_viewport_size({'width':390,'height':844});p.wait_for_timeout(450);p.evaluate('window.scrollTo(0,0)');p.screenshot(path=out/'mobile.jpg')
  print('writes',writes)
  print('count',len(list(out.glob('*.jpg'))))
