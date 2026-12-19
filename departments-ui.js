@@ -18,7 +18,55 @@
     if(!response.ok)throw Error(data.error||'No se pudo completar la operación.');
     return data;
   }
+  function staffPanel(){
+    let panel=by('staffDirectory');
+    if(!allowed()){panel?.remove();return}
+    const key=globalThis.SMDepartments.norm;
+    const all=items.flatMap(d=>(d.notes?.staff||[]).map(p=>({...p,area:d.name})));
+    if(!panel){
+      panel=document.createElement('section');
+      panel.id='staffDirectory';
+      panel.className='panel';
+      panel.innerHTML='<div class="section-heading"><h2>Personal por departamento</h2><button class="secondary" id="staffAdd">Agregar personal</button></div>'+
+        '<div id="staffEntry" hidden><p>Una persona por línea. Separa departamento, nombre y puesto con tabuladores al copiar de Excel. Usa Supervisor o Jefe. Las filas idénticas se omiten. Esta carga no crea accesos ni metas.</p>'+
+        '<label>Departamento · Nombre · Puesto<textarea style="width:100%;font-size:1rem" rows="6" id="staffText"></textarea></label><button class="primary" id="staffSave">Guardar personal</button></div>'+
+        '<p role="status" id="staffMessage"></p><div class="filter-bar"><input type="search" placeholder="Buscar por nombre" aria-label="Buscar por nombre" id="staffQuery"><select id="staffArea" aria-label="Filtrar departamento"></select><select id="staffRole" aria-label="Filtrar puesto"><option value="">Todos los puestos</option><option>Supervisor</option><option>Jefe</option></select></div>'+
+        '<p id="staffCount"></p><div class="table-wrap" style="max-height:32rem;overflow:auto"><table class="work-table" style="width:100%;text-align:left;font-size:1rem"><thead><tr><th>Departamento</th><th>Nombre</th><th>Puesto</th></tr></thead><tbody id="staffBody"></tbody></table></div>';
+      by('departmentSummary').after(panel);
+      by('staffAdd').onclick=()=>{by('staffEntry').hidden=!by('staffEntry').hidden};
+      by('staffSave').onclick=async()=>{
+        const button=by('staffSave'),msg=by('staffMessage');
+        button.disabled=true;
+        try{
+          const rows=by('staffText').value.split(/\r?\n/).filter(s=>s.trim()).map((line,i)=>{
+            const parts=line.split('\t').map(s=>s.trim());
+            const [area,name,title]=parts;
+            const id=items.find(d=>key(d.name)===key(area))?.id;
+            const role=['Supervisor','Jefe'].find(r=>key(r)===key(title));
+            if(parts.length!==3||!name||!id||!role)throw Error('Revisa la fila '+(i+1)+'. Usa un departamento registrado y un puesto válido.');
+            return {id,name,role};
+          });
+          const result=await api('department-staff',{rows});
+          if(!Number.isInteger(result.added))throw Error('No se pudo confirmar la carga.');
+          by('staffText').value='';by('staffEntry').hidden=true;
+          msg.textContent='Altas guardadas: '+result.added+' · Omitidas por duplicado: '+(rows.length-result.added);
+          await load();
+        }catch(e){msg.textContent=e.message}finally{button.disabled=false}
+      };
+    }
+    const area=by('staffArea'),role=by('staffRole'),q=by('staffQuery'),prev=area.value;
+    area.innerHTML='<option value="">Todos los departamentos</option>'+items.map(d=>'<option>'+esc(d.name)+'</option>').join('');
+    area.value=prev;
+    function draw(){
+      const list=all.filter(p=>(!area.value||area.value===p.area)&&(!role.value||role.value===p.role)&&key(p.name).includes(key(q.value)));
+      const heads=list.filter(p=>p.role==='Jefe').length;
+      by('staffCount').textContent=list.length+' personas · '+(list.length-heads)+' supervisores · '+heads+' jefes';
+      by('staffBody').innerHTML=list.map(p=>'<tr><td>'+esc(p.area)+'</td><td><strong>'+esc(p.name)+'</strong></td><td>'+esc(p.role)+'</td></tr>').join('');
+    }
+    area.onchange=role.onchange=q.oninput=draw;draw();
+  }
   function render(){
+    staffPanel();
     const table=by('departmentsTable');
     if(!table)return;
     const canEdit=allowed();

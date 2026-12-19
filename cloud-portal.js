@@ -212,6 +212,43 @@ export async function connectPortal(app,user,perms,database=null){
        });
        return response(saved);
      }
+     // Directorio operativo independiente de cuentas y programas mensuales.
+     if(col==='department-staff' && method==='POST'){
+       if(!isAdmin)return response({error:'Se requiere administración.'},403);
+       const rows=body.rows;
+       if(!Array.isArray(rows)||!rows.length||rows.length>500)throw Error('Admite entre 1 y 500 filas.');
+       const key=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().replace(/\s+/g,' ').toLowerCase();
+       const refs=(await getDocs(collection(db,'departments'))).docs.map(d=>d.ref);
+       const added=await runTransaction(db,async tx=>{
+         const docs=await Promise.all(refs.map(ref=>tx.get(ref)));
+         const areas=new Map(),seen=new Map(),changed=new Set();
+         for(const snap of docs){
+           if(!snap.exists())throw Error('Actualiza el catálogo.');
+           const d=snap.data(), staff=d.notes?.staff||[];
+           areas.set(snap.id,{d,ref:snap.ref,staff});
+           for(const p of staff)seen.set(key(p.name),[snap.id,p.role]);
+         }
+         let count=0;
+         for(const {id:area,name,role} of rows){
+           const a=areas.get(area);
+           if(!a||a.d.activo===false||typeof name!=='string'||!key(name)||name.length>200||!['Supervisor','Jefe'].includes(role))throw Error('Revisa el departamento, nombre y puesto de cada fila.');
+           const prior=seen.get(key(name));
+           if(prior){
+             if(prior[0]!==area||prior[1]!==role)throw Error('Ya existe con otra asignación: '+name);
+             continue;
+           }
+           seen.set(key(name),[area,role]);
+           a.staff.push({name:name.trim(),role});
+           changed.add(a);count++;
+         }
+         for(const {ref,d,staff} of changed){
+           const notes=d.notes??{};
+           tx.update(ref,{notes:{...(typeof notes==='object'&&!Array.isArray(notes)?notes:{text:notes}),staff},updatedAt:new Date().toISOString(),updatedBy:me.id});
+         }
+         return count;
+       });
+       return response({added});
+     }
      if(col==='departments'){
         if(method==='GET')return response((await getDocs(collection(db,'departments'))).docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'es')));
         if(!isAdmin)return response({error:'Permiso administrativo requerido.'},403);
@@ -233,7 +270,7 @@ export async function connectPortal(app,user,perms,database=null){
         }
         const now=new Date().toISOString(),activo=body.activo===false||body.activo==='false'?false:true;
         const record=clean({id:idKey,name:String(body.name).trim(),aliases,activo,validFrom:String(body.validFrom||''),validTo:String(body.validTo||''),createdAt:old?.createdAt||now,createdBy:old?.createdBy||me.id,updatedAt:now,updatedBy:me.id});
-        await setDoc(ref,record);
+        await setDoc(ref,record,{merge:true});
         const catalog=(await getDocs(collection(db,'departments'))).docs.map(d=>({...d.data(),id:d.id}));
         if(catalog.length&&globalThis.SMDepartments?.setCatalog)globalThis.SMDepartments.setCatalog(catalog);
         return response(record);
