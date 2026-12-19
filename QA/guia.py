@@ -19,7 +19,7 @@ def route(r):
  if u.netloc!='centinela.test':return r.abort()
  if u.path.startswith('/api/'):
   if r.request.method!='GET':writes.append(u.path);return r.abort()
-  if u.path.split('/')[-1] in ['plans','reports','actions','notices','users']:return r.fulfill(json=[])
+  if u.path.split('/')[-1] in ['plans','reports','actions','notices','users','assignable']:return r.fulfill(json=[])
   return r.fulfill(json={**data,'data':data})
  if u.path=='/':return r.fulfill(content_type='text/html',body=html)
  path=pathlib.Path(u.path[1:])
@@ -60,8 +60,10 @@ with sync_playwright() as pw:
  press('#adminSessionsButton');shot('sessions','.session-dialog');close()
  press('#assignRecords');shot('assign','#assignEditor');close()
  press('#v25ReportOpen');press('#v28OpenPresentation');shot('presentation','#v28Presentation');close()
+ shot('scope','.scope-bar')
  for t in p.locator('#templates [data-template]').evaluate_all("bs=>bs.map(b=>b.dataset.template)"):
-  press('#newReport');press('[data-template="'+t+'"]');p.locator('#specificFields').evaluate("e=>e.scrollIntoView({block:'start'})");p.wait_for_timeout(110);shot('fmt-'+t,'#editor');close()
+  press('#newReport');press('[data-template="'+t+'"]');if t=='leadership':shot('common','#editor')
+  p.locator('#specificFields').evaluate("e=>e.scrollIntoView({block:'start'})");p.wait_for_timeout(110);shot('fmt-'+t,'#editor');close()
  press('#newReport');press('[data-template="leadership"]');shot('save','#editor .editor-footer');close()
  shot('dashboard','.v45-banner')
  for i in ['v22PrefsButton','v25ReportOpen','v26CenterOpen','newReport','v22SearchButton','v23QuickButton']:
