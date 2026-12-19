@@ -62,7 +62,8 @@ with sync_playwright() as pw:
  press('#v25ReportOpen');press('#v28OpenPresentation');shot('presentation','#v28Presentation');close()
  shot('scope','.scope-bar')
  for t in p.locator('#templates [data-template]').evaluate_all("bs=>bs.map(b=>b.dataset.template)"):
-  press('#newReport');press('[data-template="'+t+'"]');if t=='leadership':shot('common','#editor')
+  press('#newReport');press('[data-template="'+t+'"]')
+  if t=='leadership':shot('common','#editor')
   p.locator('#specificFields').evaluate("e=>e.scrollIntoView({block:'start'})");p.wait_for_timeout(110);shot('fmt-'+t,'#editor');close()
  press('#newReport');press('[data-template="leadership"]');shot('save','#editor .editor-footer');close()
  shot('dashboard','.v45-banner')
