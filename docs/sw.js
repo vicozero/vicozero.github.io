@@ -1,5 +1,5 @@
 /* Sierra Madre Seguridad Operativa - Service Worker (PWA) */
-const CACHE_NAME = 'sm-seguridad-v53';
+const CACHE_NAME = 'sm-seguridad-v55';
 const APP_SHELL = [
   '/',
   '/index.html',
