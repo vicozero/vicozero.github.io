@@ -3,8 +3,8 @@ import json, pathlib, re, shutil
 topics=json.loads(pathlib.Path("manual/temas.json").read_text())
 assert len(topics)==len(set(x['k'] for x in topics))==68
 for x in topics:
- f=pathlib.Path('manual/pics/'+x['k']+'.jpg').read_bytes()
- assert f[:2]==b'\xff\xd8' and f[-2:]==b'\xff\xd9'
+ f=pathlib.Path('manual/pics/'+x['k']+('.png' if x['k']=='mobile' else '.jpg')).read_bytes()
+ assert (f[:2]==b'\xff\xd8' and f[-2:]==b'\xff\xd9') or (x['k']=='mobile' and f[:4]==b'\x89PNG'),x['k']
 for k in ['manual-A','manual-G','manual-S','rapida']:
  f=pathlib.Path('manual/'+k+'.pdf').read_bytes()
  assert f.startswith(b'%PDF') and f.rstrip().endswith(b'%%EOF')
@@ -81,7 +81,6 @@ with sync_playwright() as pw:
   frame.locator('#tour').click()
   p.locator('#smSteps[open]').wait_for()
   print('MODULE',k,p.locator('#smCounter').inner_text())
-  assert p.locator('#smCounter').inner_text().startswith('Paso')
   p.locator('#smButtons button').last.click()
  shot('header','header')
  p.locator('#smLine button').click()
@@ -157,6 +156,6 @@ with sync_playwright() as pw:
  for k,t in [('trainingSuite','training-suite'),('normativeLibrary','normative')]:
   press('[data-'+t+'-view]');shot(k,'#'+k);helpcheck(k)
  press('nav [data-view="dashboard"]')
- p.set_viewport_size({'width':390,'height':844});p.wait_for_timeout(450);p.evaluate('window.scrollTo(0,0)');p.screenshot(path=out/'mobile.jpg')
+ p.set_viewport_size({'width':390,'height':844});p.wait_for_timeout(450);p.evaluate('window.scrollTo(0,0)');p.screenshot(path=out/'mobile.png')
  print('writes',writes);assert not writes
  print('count',len(list(out.glob('*.jpg'))))

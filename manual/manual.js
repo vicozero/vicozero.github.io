@@ -16,7 +16,7 @@ function show(x,focus=false){
  stop();current=x;$('ficha').hidden=!x;if(!x)return;
  const i=filtered.indexOf(x);
  $('grupo').textContent=(x.k.startsWith('fmt-')?'FORMATO':'TEMA')+'  '+(i+1)+' / '+filtered.length;
- $('titulo').textContent=x.t;$('foto').src='pics/'+x.k+'.jpg';$('foto').alt='Captura de '+x.t;$('aviso').textContent='';
+ $('titulo').textContent=x.t;$('foto').src='pics/'+x.k+(x.k==='mobile'?'.png':'.jpg');$('foto').alt='Captura de '+x.t;$('aviso').textContent='';
  $('pasos').replaceChildren(...x.a.slice(0,3).map(s=>{const li=document.createElement('li');li.textContent=s;return li}));
  $('nota').textContent=x.a[3];
  for(const b of $('lista').children){if(b.dataset.topic===x.k)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')}
