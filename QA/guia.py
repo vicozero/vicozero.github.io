@@ -15,6 +15,7 @@ data=dict(users=[],actions=[],reports=[],plans=[],notices=[],departments=[],dire
 writes=[]
 def route(r):
  u=urlsplit(r.request.url)
+ if u.path.endswith('/firebase-firestore.js'):return r.fulfill(content_type='text/javascript',headers={'Access-Control-Allow-Origin':'*'},body='export const getDocs=async()=>({docs:[]}),collection=()=>{},doc=0,setDoc=0,updateDoc=0,serverTimestamp=0,getDoc=0,runTransaction=0')
  if u.netloc!='centinela.test':return r.abort()
  if u.path.startswith('/api/'):
   if r.request.method!='GET':writes.append(u.path);return r.abort()
@@ -55,8 +56,12 @@ with sync_playwright() as pw:
  def close():
   p.evaluate("()=>document.querySelectorAll('dialog[open]').forEach(e=>e.close())")
  shot('header','header')
+ p.evaluate("async()=>{(await import('/cloud-sessions.js')).installSessionReport({},AUTH.user)}")
+ press('#adminSessionsButton');shot('sessions','.session-dialog');close()
+ press('#assignRecords');shot('assign','#assignEditor');close()
+ press('#v25ReportOpen');press('#v28OpenPresentation');shot('presentation','#v28Presentation');close()
  for t in p.locator('#templates [data-template]').evaluate_all("bs=>bs.map(b=>b.dataset.template)"):
-  press('#newReport');press('[data-template="'+t+'"]');shot('fmt-'+t,'#editor');close()
+  press('#newReport');press('[data-template="'+t+'"]');p.locator('#specificFields').evaluate("e=>e.scrollIntoView({block:'start'})");p.wait_for_timeout(110);shot('fmt-'+t,'#editor');close()
  press('#newReport');press('[data-template="leadership"]');shot('save','#editor .editor-footer');close()
  shot('dashboard','.v45-banner')
  for i in ['v22PrefsButton','v25ReportOpen','v26CenterOpen','newReport','v22SearchButton','v23QuickButton']:
