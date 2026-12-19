@@ -214,6 +214,47 @@ export async function connectPortal(app,user,perms,database=null){
        return response(saved);
      }
      // Directorio operativo independiente de cuentas y programas mensuales.
+     // Importación aditiva del programa. Una transacción impide escrituras parciales.
+     if(col==='monthly-plans'&&method==='PUT'){
+       if(!isAdmin)return response({error:'Se requiere administración.'},403);
+       const {period,rows}=body;
+       if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)||!Array.isArray(rows)||!rows.length||rows.length>200)throw Error('Selecciona un mes y un máximo de 200 filas.');
+       const dirs=(await getDocs(collection(db,'departments'))).docs;
+       const existing=(await getDocs(query(collection(db,'plans'),where('period','==',period)))).docs.map(d=>d.data());
+       const profiles=await currentDirectory();
+       const result=await runTransaction(db,async tx=>{
+         const departments=(await Promise.all(dirs.map(d=>tx.get(d.ref)))).filter(d=>d.exists()).map(d=>({...d.data(),id:d.id}));
+         const roster=globalThis.SMStaff.flatten(departments).filter(p=>p.active);
+         const seen=new Set(),prepared=[];
+         for(const row of rows){
+           const matches=roster.filter(p=>p.staffId===row.staffId&&p.name===row.person&&p.departmentId===row.departmentId&&p.kpi===row.kpi);
+           if(matches.length!==1||seen.has(row.staffId))throw Error('El directorio cambió o hay personas repetidas. Actualiza la vista previa.');
+           seen.add(row.staffId);
+           const p=matches[0],targets={};
+           for(const k of ['inspection','leadership','pst','unsafe','talk','epp']){
+             const value=row.targets?.[k];
+             if(!Number.isInteger(value)||value<0||value>500||(p.kpi==='1'&&['talk','epp'].includes(k)&&value))throw Error('Meta inválida para '+p.name);
+             targets[k]=value;
+           }
+           if(!Object.values(targets).some(Boolean)||!Number.isInteger(row.workTalks)||row.workTalks<0||row.workTalks>500)throw Error('Verifica las cantidades de '+p.name);
+           const previous=existing.filter(v=>v.staffId===p.staffId||[p.name,...(p.aliases||[])].some(n=>normalize(n)===normalize(v.person)));
+           if(previous.length){
+             if(previous.length!==1||String(previous[0].kpi)!==p.kpi||previous[0].departmentId!==p.departmentId||Object.keys(targets).some(k=>Number(previous[0].targets?.[k]||0)!==targets[k])||(previous[0].workTalks||0)!==row.workTalks)throw Error('Ya existe un programa diferente para '+p.name+'. Revísalo antes de cargar.');
+             continue;
+           }
+           const id='plan-'+period+'-'+p.staffId,ref=doc(db,'plans',id);
+           const linked=profiles.filter(u=>u.staffId===p.staffId);
+           const record={id,period,person:p.name,staffId:p.staffId,staffRole:p.role,unit:'La Guitarra',department:p.area,departmentId:p.departmentId,kpi:p.kpi,targets,workTalks:row.workTalks,source:'programa-mensual',ownerAccountId:me.id,revision:1,updated:new Date().toISOString(),updatedBy:me.name};
+           if(linked.length===1)record.assignedAccountId=linked[0].id;
+           prepared.push({ref,record});
+         }
+         const prior=await Promise.all(prepared.map(p=>tx.get(p.ref)));
+         if(prior.some(d=>d.exists()))throw Error('Hay una carga simultánea. Vuelve a consultar el mes.');
+         prepared.forEach(({ref,record})=>tx.set(ref,record));
+         return {created:prepared.length,unchanged:rows.length-prepared.length};
+       });
+       return response(result);
+     }
      if(col==='department-staff' && method==='POST'){
        if(!isAdmin)return response({error:'Se requiere administración.'},403);
        const rows=body.rows;
