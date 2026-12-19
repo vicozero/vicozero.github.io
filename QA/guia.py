@@ -1,0 +1,71 @@
+"""Render the portal in an isolated browser with an empty, in-memory service."""
+import json, pathlib, re, shutil
+from playwright.sync_api import sync_playwright
+from urllib.parse import urlsplit
+out=pathlib.Path('capturas');out.mkdir(exist_ok=True)
+html=pathlib.Path('index.html').read_text()
+auth=pathlib.Path('firebase-auth.js').read_text()
+scripts=re.search(r"const required=\[(.*?)\]",auth)[1].replace("'","\"")
+scripts=json.loads('['+scripts+']')
+html=re.sub(r'<script [^>]*firebase-auth.js"></script>|<script>if\(.*?<\/script>', '',html)
+login='<div class="access-mark">'+auth.split('<div class="access-mark">')[1].split(chr(96)+');')[0]
+login=re.sub(r'\$\{message.*','',login)
+user=dict(name='Ejemplo',id='demo',role='admin',active=True,permissions={},email='ejemplo@example.invalid')
+data=dict(users=[],actions=[],reports=[],plans=[],notices=[],departments=[],directory=[],me=user,findings=[],templates=[],alerts=[],audit=[],criticalControls=[],incidents=[],workPermits=[],contractors=[],recurrences=[])
+writes=[]
+def route(r):
+ u=urlsplit(r.request.url)
+ if u.netloc!='centinela.test':return r.abort()
+ if u.path.startswith('/api/'):
+  if r.request.method!='GET':writes.append(u.path);return r.abort()
+  return r.fulfill(json={**data,'data':data})
+ if u.path=='/':return r.fulfill(content_type='text/html',body=html)
+ path=pathlib.Path(u.path[1:])
+ if path.is_file() and '..' not in path.parts:return r.fulfill(path=path)
+ return r.abort()
+with sync_playwright() as pw:
+ b=pw.chromium.launch(executable_path=shutil.which('google-chrome'),args=['--disable-background-networking'])
+ p=b.new_page(viewport={'width':1440,'height':1050},service_workers='block')
+ p.set_default_timeout(1800)
+ p.route('**/*',route)
+ p.on('pageerror',lambda e:print('PAGE',str(e)[:170]))
+ p.goto('https://centinela.test/')
+ def shot(name,sel):
+  try:
+   node=p.locator(sel).first
+   node.scroll_into_view_if_needed()
+   box=node.bounding_box()
+   if not box:return
+   p.screenshot(path=out/(name+'.jpg'),type='jpeg',quality=88,clip={'x':max(0,box['x']),'y':max(0,box['y']),'width':min(1440-max(0,box['x']),box['width']),'height':min(1050-max(0,box['y']),box['height'],520)},animations='disabled')
+  except Exception as e:print('missing',name,str(e)[:80])
+ p.locator('.access-card').evaluate('(c,v)=>c.innerHTML=v',login)
+ shot('login','.access-card')
+ p.evaluate("""u=>{window.AUTH={user:u};window.ACCOUNT_USERS=[];window.ACCOUNT_DIRECTORY=[];window.SM_SCOPE_ACCOUNT='';document.body.dataset.role=u.role;document.querySelector('#accessScreen').hidden=true;document.querySelector('#appRoot').hidden=false}""",user)
+ for s in scripts:
+  try:p.add_script_tag(url='/'+s)
+  except Exception as e:print('script',s,str(e)[:80])
+ p.evaluate("""async()=>{await (await import('/normative-library.js')).installNormativeLibrary();await (await import('/training-suite.js')).installTrainingSuite({me:AUTH.user,store:new Proxy({},{get:()=>async()=>[]})})}""")
+ p.wait_for_timeout(550)
+ print(p.locator('nav button').all_text_contents())
+ def press(sel):
+  try:p.locator(sel).first.evaluate('b=>b.click()');p.wait_for_timeout(180)
+  except Exception as e:print('press',sel,str(e)[:75])
+ def close():
+  p.evaluate("()=>document.querySelectorAll('dialog[open]').forEach(e=>e.close())")
+ shot('header','header')
+ shot('dashboard','.v45-banner')
+ for i in ['v22PrefsButton','v25ReportOpen','v26CenterOpen','newReport','v22SearchButton','v23QuickButton']:
+  press('#'+i);shot(i,'dialog[open]');close()
+ for attr in ['field','v40']:
+  for k in p.locator('[data-'+attr+'-launch]').evaluate_all('(ls,k)=>ls.map(b=>b.getAttribute(k))','data-'+attr+'-launch'):
+   press('[data-'+attr+'-launch="'+k+'"]');shot(attr+k,'dialog[open]');close()
+ for k in p.locator('nav button[data-view]').evaluate_all("ls=>ls.map(b=>b.dataset.view)"):
+  if k=='dashboard':continue
+  press('nav [data-view="'+k+'"]')
+  shot(k,'#'+k)
+  for sub in {'actions':'addAction','users':'addUser','team':'addPerson','departments':'addDepartment','notices':'composeNotice'}.get(k,'').split():
+   press('#'+sub);shot(sub,'dialog[open]');close()
+ for k,t in [('trainingSuite','training-suite'),('normativeLibrary','normative')]:
+  press('[data-'+t+'-view]');shot(k,'#'+k)
+ print('writes',writes)
+ print('count',len(list(out.glob('*.jpg'))))
