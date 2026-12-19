@@ -1,5 +1,5 @@
 /* Sierra Madre Seguridad Operativa - Service Worker (PWA) */
-const CACHE_NAME = 'sm-seguridad-v59';
+const CACHE_NAME = 'sm-seguridad-v60';
 const APP_SHELL = [
   '/',
   '/index.html',
@@ -26,6 +26,7 @@ const APP_SHELL = [
   '/management.js',
   '/manifest.webmanifest',
   '/firebase-auth.js',
+  '/supervisores.js',
   '/cloud-portal.js',
   '/cloud-live.js',
   '/cloud-sessions.js',
@@ -85,7 +86,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
   // Operational responses and account data must never enter a shared static cache.
-  if(url.pathname.startsWith('/api/')||(url.search&&!(['?v=54','?v=56','?v=57','?v=58','?v=59'].includes(url.search)&&APP_SHELL.includes(url.pathname)&&url.pathname.endsWith('.js'))))return;
+  if(url.pathname.startsWith('/api/')||(url.search&&!(['?v=54','?v=56','?v=57','?v=58','?v=59','?v=60'].includes(url.search)&&APP_SHELL.includes(url.pathname)&&url.pathname.endsWith('.js'))))return;
   const isAsset=url.pathname.startsWith('/assets/')||url.pathname.startsWith('/manual/');
   if(!APP_SHELL.includes(url.pathname)&&!isAsset)return;
   event.respondWith((async()=>{

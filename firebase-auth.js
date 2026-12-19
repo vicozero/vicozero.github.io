@@ -58,10 +58,10 @@ function login(message=''){
     <div class="access-mark">SM</div>
     <span class="eyebrow">ACCESO SEGURO</span>
     <h2>Seguridad Sierra Madre</h2>
-    <p>Ingresa con tu correo y contraseña.</p>
+    <p>Ingresa con tu usuario o correo y contraseña.</p>
     ${message?`<p class="form-help" style="color:#b94a48;margin:8px 0">${message}</p>`:''}
     <form id="loginForm" class="fields" style="display:grid;gap:10px;margin-top:10px">
-      <label>Usuario o correo<input name="login" required autocomplete="username" placeholder="Correo o Admin"></label>
+      <label>Usuario o correo<input name="login" required autocomplete="username" placeholder="Usuario o correo"></label>
       <label>Contraseña<input name="password" type="password" required autocomplete="current-password" placeholder="Contraseña"></label>
       <button class="primary" type="submit">Iniciar sesión</button>
     </form>
@@ -73,7 +73,7 @@ function login(message=''){
     const f=new FormData(e.target);
     const raw=String(f.get('login')).trim();
     const password=String(f.get('password'));
-    const email=raw.toLowerCase()==='admin'?initial:raw;
+    const email=raw.toLowerCase()==='admin'?initial:/^sup-[a-z0-9]{6,12}$/i.test(raw)?raw.toLowerCase()+'@centinela.invalid':raw;
 
     // 1) Try local user login first? No, try Firebase first for admin, then local
     try{
@@ -439,7 +439,10 @@ async function launch(user){
     try{const {startLiveSync}=await import('./cloud-live.js');startLiveSync(cloud.db,cloud.me);}
     catch(error){console.warn('Sincronización en tiempo real no disponible.',error);}
     by('accessScreen').hidden=true;by('appRoot').hidden=false;
-    if(cloud.me.role==='admin')mountProfile(user);
+    if(cloud.me.role==='admin'){
+      mountProfile(user);
+      import('./supervisores.js?v=60').then(m=>m.mount(app,cloud,DEFAULT_PERMS.supervisor)).catch(e=>console.warn('No se pudo iniciar el alta por directorio.',e.code));
+    }
     document.querySelector('.sign-out').onclick=async e=>{
       e.preventDefault();
       try{await Promise.race([closeSession().catch(error=>console.warn('No se pudo sincronizar el cierre de presencia.',error)),new Promise(resolve=>setTimeout(resolve,3000))]);await signOut(auth);try{localStorage.removeItem('sm-local-session');}catch{}location.reload();}
@@ -635,6 +638,17 @@ function mountProfile(user){
 
 // --- Boot: check local session, then Firebase state ---
 let bootAuthResolved=false;
+function firstAccess(user){
+ screen('<h2>Activa tu cuenta de supervisor</h2><p>Reemplaza la clave temporal por una contraseña personal de al menos 12 caracteres.</p><form id="rotate" class="fields"><label>Nueva contraseña<input type="password" name="next" autocomplete="new-password" required minlength="12" maxlength="128"></label><label>Confirma tu contraseña<input type="password" name="again" autocomplete="new-password" required></label><button class="primary" type="submit">Cambiar y entrar</button></form><p role="status" id="changeNote"></p><button id="exitSetup">Cerrar sesión</button>');
+ by('exitSetup').onclick=()=>signOut(auth);
+ by('rotate').onsubmit=async e=>{
+  e.preventDefault();const f=e.target,v=f.elements.next.value,n=by('changeNote');
+  if(v!==f.elements.again.value||v.startsWith('Tmp!')||v.trim().length<12){n.textContent='Verifica que ambas contraseñas coincidan, sean personales y tengan al menos 12 caracteres.';return}
+  f.querySelector('button').disabled=true;
+  try{await updatePassword(user,v);f.reset();await updateProfile(user,{displayName:'Supervisor activado'});location.reload()}
+  catch(err){n.textContent='No se completó la activación. Vuelve a iniciar sesión. Si ya cambiaste tu contraseña, utiliza la nueva. '+(err.code||'');f.querySelector('button').disabled=false}
+ };
+}
 onAuthStateChanged(auth, async user=>{
   if(localSessionUser) return; // local session takes precedence if already launched
   if(!user){
@@ -662,6 +676,7 @@ onAuthStateChanged(auth, async user=>{
     login('El acceso temporal ya se utilizó. Ingresa con tu correo personal.');
     return;
   }
+  if(/^sup-[a-z0-9]{6,12}@centinela\.invalid$/i.test(user.email||'')&&user.displayName!=='Supervisor activado'){firstAccess(user);return}
   if(user.email===initial){ onboarding(user); }
   else { await launch(user); }
 });
