@@ -227,13 +227,29 @@
   }
   function instructor(form,directory){
     const f=form.elements;listFor(f.department,'smStaffAreas');
-    const change=()=>{
-      const p=account(directory.find(u=>u.id===f.instructorId.value));
+    const label=document.createElement('label'),trainer=document.createElement('select');
+    trainer.name='staffTrainer';label.textContent='Instructor del directorio';
+    trainer.add(new Option('Usar el nombre de la cuenta responsable',''));
+    for(const p of people())trainer.add(new Option(p.name+' · '+p.role+' · '+p.area,p.staffId));
+    label.append(trainer);f.instructorId.closest('label').before(label);
+    const desc=document.createElement('small');desc.textContent='La cuenta responsable recibe la asignación. Elegir instructor no crea accesos.';
+    f.instructorId.closest('label').after(desc);
+    if(directory.some(u=>u.id===user().id))f.instructorId.value=user().id;
+    const update=p=>{
       if(!f.department.value||f.department.dataset.autoStaff===f.department.value){
         f.department.value=p?.area||'';f.department.dataset.autoStaff=f.department.value;
       }
     };
-    f.instructorId.addEventListener('change',change);change();
+    const match=()=>account(directory.find(u=>u.id===f.instructorId.value));
+    const defaultPerson=match();trainer.value=defaultPerson?.staffId||'';update(defaultPerson);
+    trainer.onchange=()=>update(people().find(p=>p.staffId===trainer.value)||match());
+    f.instructorId.addEventListener('change',()=>{if(!trainer.value)update(match())});
+  }
+  function trainerData(id){
+    if(!id)return {};
+    const p=people().find(p=>p.staffId===id);
+    if(!p)throw Error('Actualiza la selección del instructor.');
+    return {trainerId:p.staffId,trainerName:p.name,trainerRole:p.role,trainerKpi:p.kpi};
   }
   function currentName(name){
     if(!name)return name;
@@ -258,5 +274,5 @@
     // Recargar el directorio al regresar a una pestaña sin tocar borradores abiertos.
     document.addEventListener('visibilitychange',()=>{if(!document.hidden&&globalThis.SM_CLOUD&&globalThis.AUTH?.user)globalThis.loadDepartments?.()});
   }
-  globalThis.SMStaff={instructor,attend,currentName,idFor,flatten,areas,people,find,account,defaults,report,formLink,history,refresh,updateFilter,stamp};
+  globalThis.SMStaff={trainerData,instructor,attend,currentName,idFor,flatten,areas,people,find,account,defaults,report,formLink,history,refresh,updateFilter,stamp};
 })();
