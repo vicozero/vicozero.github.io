@@ -123,7 +123,11 @@ with sync_playwright() as pw:
  assert qr.text==p.url
  p.reload();assert p.locator('.cert').is_visible()
  p.goto(center+'#falso');p.get_by_text('Folio sin validar').wait_for()
- p.evaluate("localStorage.empty='1'; localStorage.removeItem('events')");p.goto(center);p.reload()
+ p.evaluate("localStorage.empty='1'");p.goto(center);p.reload()
+ p.locator('#sync summary').click()
+ assert '0 visibles de 4 recibidos' in p.locator('#audit').inner_text() and 'sin asociar o inválidos · 4' in p.locator('#audit').inner_text()
+ print('PASS detección de 4 intentos de cuenta sin asociar y 1 importación válida')
+ p.evaluate("localStorage.removeItem('events')");p.reload()
  p.locator('#sync summary').click()
  assert 'Sin cuentas de supervisor activas' in p.locator('#audit').inner_text() and '0 visibles de 0 recibidos' in p.locator('#audit').inner_text()
  print('PASS diagnóstico con y sin cuentas activas')
