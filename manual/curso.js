@@ -5,6 +5,24 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const clean=s=>String(s??'').trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[. ,;]+$/,'').replace(/\s+/g,' ').toLowerCase();
 const blank=()=>({code:'',done:{},drafts:{},tries:{},exam:null,last:null,attempt:0});
 let state=blank();
+const cloud=import('./registro.js').then(async api=>({api,user:await api.session()})).catch(()=>null);
+function sync(r){
+ const status=by('delivery'),retry=by('retry');
+ if(!r.ticket){status.textContent='Informe anterior disponible en PDF.';by('exportFile').hidden=true;return}
+ const data={ticket:r.ticket,code:state.code,correct:r.correct,cases:r.results.map(x=>!x.missed.length),course:'supervision17',taken:r.taken};
+ by('exportFile').onclick=()=>{
+  const a=document.createElement('a');a.download='Centinela-'+data.code+'-'+data.ticket+'.json';
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+ };
+ if(r.sent){status.textContent='Registrado en el Centro de capacitación.';return}
+ if(!r.uid){status.textContent='Guarda el archivo de resultado y entrégalo al administrador para registrarlo.';return}
+ retry.onclick=()=>sync(r);retry.hidden=true;status.textContent='Guardando intento…';
+ cloud.then(async c=>{
+  if(c?.user?.uid!==r.uid)throw Error();
+  await c.api.record(r.uid,r.ticket,{kind:'attempt',data});
+  r.sent=true;persist();status.textContent='Registrado en el Centro de capacitación.'
+ }).catch(()=>{retry.hidden=false;status.textContent='Registro sin confirmar. Reintenta con la misma cuenta o entrega el archivo al administrador.'})
+}
 try{const tmp=JSON.parse(sessionStorage.getItem(key));if(tmp?.done&&tmp.drafts&&tmp.tries)state=tmp}catch{}
 function persist(){try{sessionStorage.setItem(key,JSON.stringify(state))}catch{by('status').textContent='Sin almacenamiento de sesión. Conserva abierta la página hasta imprimir el resultado.'}}
 const count=()=>lessons.filter(([id])=>state.done[id]).length;
@@ -138,12 +156,18 @@ function intro(){
  const locked=count()<17;
  screen('<section class="panel"><h2>Evaluación individual</h2><p>Primero completa las 17 prácticas. Después responde una pregunta por formato y resuelve tres casos nuevos sin consultar el manual.</p><p><strong>Para aprobar</strong> necesitas al menos 14 de 17 aciertos y las 3 capturas correctas. Una captura requiere todos los campos solicitados. Revisa los datos antes de entregar cada caso.</p>'+
  (locked?'<p class="note">Te faltan '+(17-count())+' prácticas.</p>'+btn('pending','Continuar capacitación','go'):
- '<label>Código del participante, sin datos personales<input id="code" maxlength="24" placeholder="Ej. SUP-07" value="'+esc(state.code)+'" '+(state.code?'readonly':'')+'></label><p>El instructor debe verificar el código y presenciar la evaluación. El resultado es local y se conserva hasta cambiar de participante o cerrar esta pestaña.</p>'+btn('start','Comenzar evaluación','go'))+'</section>');
+ '<label>Código del participante, sin datos personales<input id="code" maxlength="24" placeholder="Ej. SUP-07" value="'+esc(state.code)+'" '+(state.code?'readonly':'')+'></label><p>El instructor debe verificar el código y presenciar la evaluación. Con tu cuenta de supervisor se registrará cada intento en el centro. En otros casos entrega el archivo al administrador. Guarda tu PDF antes de cerrar.</p>'+btn('start','Comenzar evaluación','go'))+'</section>');
  if(locked){by('pending').onclick=home;return}
- by('start').onclick=()=>{
+ by('start').onclick=async()=>{
   const code=by('code').value.trim();
   if(!/^[a-zA-Z0-9_-]{2,24}$/.test(code)){by('status').textContent='Usa de 2 a 24 letras, números, guion o guion bajo.';return}
-  state.code=code;state.attempt++;state.exam={answers:{},work:{},results:[],order:shuffle(lessons.map((_,i)=>i)),choices:lessons.map(()=>shuffle([5,6,7])),submitted:false};resume()
+  const start=by('start');start.disabled=true;
+  const c=await Promise.race([cloud,new Promise(resolve=>setTimeout(resolve,4000))]);
+  if(!start.isConnected)return;
+  const u=c?.user;
+  const uid=u&&!u.admin&&u.role==='supervisor'?u.uid:null;
+  if(uid&&!confirm('El intento quedará asociado a '+u.name+'. ¿Es tu cuenta?')){start.disabled=false;return}
+  state.code=code;state.attempt++;state.exam={uid,answers:{},work:{},results:[],order:shuffle(lessons.map((_,i)=>i)),choices:lessons.map(()=>shuffle([5,6,7])),submitted:false};resume()
  }
 }
 function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
@@ -155,16 +179,16 @@ function resume(){
   q.onsubmit=e=>{e.preventDefault();if(!confirm('¿Entregar las 17 respuestas?'))return;q.onchange();ex.submitted=true;resume()};return
  }
  if(ex.results.length<3)return editor(ex.results.length,true);
- state.last={date:new Date().toLocaleString('es-MX'),attempt:state.attempt,correct:lessons.map((_,i)=>ex.answers['q'+i]==='5'),results:ex.results};
+ state.last={uid:ex.uid||null,ticket:crypto.randomUUID(),taken:Date.now(),date:new Date().toLocaleString('es-MX'),attempt:state.attempt,correct:lessons.map((_,i)=>ex.answers['q'+i]==='5'),results:ex.results};
  state.exam=null;report()
 }
 function report(){
  const r=state.last,ok=r.correct.filter(Boolean).length,pr=r.results.filter(x=>!x.missed.length).length,pass=ok>=14&&pr===3;
- screen('<div class="hero"><small>RESULTADO LOCAL · INTENTO '+r.attempt+'</small><h2>'+(pass?'Aprobado':'Requiere refuerzo')+' · '+esc(state.code)+'</h2><p>'+esc(r.date)+' · Prácticas 17/17 · Teoría '+ok+'/17 ('+Math.round(ok*100/17)+' %) · Capturas '+pr+'/3</p></div><p class="note">Criterio de capacitación: mínimo 14 aciertos y 3 capturas correctas. Revisión del instructor requerida. Este informe no acredita competencias de seguridad en campo.</p><div class="barra">'+btn('print','Imprimir o guardar PDF','go')+btn('again','Nueva evaluación')+btn('return','Temario')+'</div>'+
- '<h3>Capturas de evaluación</h3>'+r.results.map(x=>'<div class="check"><span>'+esc(cat(x.id).name)+(x.missed.length?' · Revisar '+esc(x.missed.join(', ')):'')+'</span><b>'+(x.missed.length?'Revisar':'Correcta')+'</b></div>').join('')+
+ screen('<div class="hero"><small>RESULTADO · INTENTO '+r.attempt+'</small><h2>'+(pass?'Aprobado':'Requiere refuerzo')+' · '+esc(state.code)+'</h2><p>'+esc(r.date)+' · Prácticas 17/17 · Teoría '+ok+'/17 ('+Math.round(ok*100/17)+' %) · Capturas '+pr+'/3</p></div><p class="note">Criterio de capacitación: mínimo 14 aciertos y 3 capturas correctas. Revisión del instructor requerida. Este informe no acredita competencias de seguridad en campo.</p><div class="barra">'+btn('print','Imprimir o guardar PDF','go')+btn('again','Nueva evaluación')+btn('return','Temario')+'</div>'+
+ '<section class="noprint"><p id="delivery" role="status"></p><button id="retry" hidden>Reintentar registro</button> <button id="exportFile">Descargar resultado para el administrador</button></section><h3>Capturas de evaluación</h3>'+r.results.map(x=>'<div class="check"><span>'+esc(cat(x.id).name)+(x.missed.length?' · Revisar '+esc(x.missed.join(', ')):'')+'</span><b>'+(x.missed.length?'Revisar':'Correcta')+'</b></div>').join('')+
  '<h3>Resultado por formato</h3>'+lessons.map(([id],i)=>'<div class="check"><span>'+(i+1)+'. '+esc(cat(id).name)+'</span><b>'+(r.correct[i]?'Correcta':'Revisar')+'</b></div>'+(!r.correct[i]?'<details><summary>Ver explicación</summary><p>'+esc(lessons[i][8])+'</p></details>':'')).join('')+
  '<p class="signature">Nombre y firma del instructor &nbsp; · &nbsp; Fecha de revisión</p><p class="noprint">Entrega el PDF al instructor antes de cambiar de participante. La siguiente evaluación reemplazará este resultado al completarse.</p>',true);
- by('print').onclick=()=>window.print();by('again').onclick=()=>state.exam?resume():intro();by('return').onclick=home
+ sync(r);by('print').onclick=()=>window.print();by('again').onclick=()=>state.exam?resume():intro();by('return').onclick=home
 }
 state.exam?resume():home();
 })();
