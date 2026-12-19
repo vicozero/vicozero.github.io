@@ -407,7 +407,7 @@ async function loadAppScripts(){
   const required=['assets/pdf-lib.min.js','formats.js','departments.js','staff.js','extended-formats.js','progress-core.js','supervisor.js','workspace-pdf.js','report-pdf.js','workspace.js','accounts-ui.js','departments-ui.js','safety-ops-core.js','safety-ops-export.js','safety-ops-ui.js','field-core.js','field-qr.js','field-ui.js','management.js'];
   const optional=['session-tracker.js'];
   for(const src of [...required,...optional]){
-    await new Promise((ok,no)=>{const s=document.createElement('script');s.src=['staff.js','departments-ui.js','supervisor.js','workspace.js','accounts-ui.js','progress-core.js'].includes(src)?src+'?v=59':src;s.async=false;s.onload=ok;s.onerror=()=>optional.includes(src)?ok():no(new Error('No se pudo cargar '+src));document.body.append(s);});
+    await new Promise((ok,no)=>{const s=document.createElement('script');s.src=['staff.js','departments-ui.js','supervisor.js','workspace.js','accounts-ui.js','progress-core.js'].includes(src)?src+'?v=61':src;s.async=false;s.onload=ok;s.onerror=()=>optional.includes(src)?ok():no(new Error('No se pudo cargar '+src));document.body.append(s);});
   }
 }
 
@@ -415,7 +415,7 @@ async function loadAppScripts(){
 async function launch(user){
   if(started)return;started=true;
   try{
-    const {connectPortal}=await import('./cloud-portal.js?v=58');
+    const {connectPortal}=await import('./cloud-portal.js?v=61');
     const cloud=await connectPortal(app,user,DEFAULT_PERMS);
     globalThis.SM_CLOUD=cloud;
     globalThis.AUTH={user:cloud.me};globalThis.ACCOUNT_USERS=cloud.users;globalThis.ACCOUNT_DIRECTORY=cloud.directory;announceAuth();

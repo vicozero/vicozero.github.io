@@ -437,8 +437,13 @@ if(['reports','actions','plans'].includes(col)){
        const people=isAdmin?await currentDirectory():[];
        const saved=await runTransaction(db,async tx=>{
          const prior=await tx.get(reference),old=prior.exists()?prior.data():null;
-         if((body.revision||0)!==(old?.revision||0))throw Error('CONFLICT');
          if(!isAdmin&&old&&(!owns(old)||!unitAllowed(old)))throw Error('No tienes acceso a este registro.');
+         if((body.revision||0)!==(old?.revision||0)){
+           // Una confirmación perdida no debe duplicar la revisión ni sobrescribir cambios ajenos.
+           if(col==='reports'&&body.clientWriteId&&old?.clientWriteId===body.clientWriteId&&
+              old.revision===(body.revision||0)+1&&old.status===body.status&&old.updatedBy===me.name)return old;
+           throw Error('CONFLICT');
+         }
          let record={...body,id:recordId,ownerAccountId:(isAdmin&&body.ownerAccountId)||old?.ownerAccountId||me.id,revision:(old?.revision||0)+1,updated:new Date().toISOString(),updatedBy:me.name};
           const resolvedDepartment=record.departmentId?(departmentId(record.departmentId)||String(record.departmentId)):departmentOf(record);
           if(resolvedDepartment)record.departmentId=resolvedDepartment;
