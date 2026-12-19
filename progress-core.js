@@ -2,7 +2,7 @@
  // Additional modules contribute only when the administrator explicitly programs a target.
  const groups=[['inspection','Inspecciones',5],['leadership','Liderazgo',6],['pst','Evaluación PST',3],['unsafe','Actos / condiciones',6],['talk','Pláticas RIT',5],['epp','Inspección EPP',5],['veo','Verificación de Estándares',0],['observation','Observaciones preventivas',0],['incident','Incidentes y accidentes',0],['training','Capacitación',0]];
  const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().replace(/\s+/g,' ').toLowerCase();
- const personKey=s=>norm(s).replace(/\s+/g,'');
+ const personKey=s=>norm(globalThis.SMStaff?.currentName(s)||s).replace(/\s+/g,'');
  const date=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Mexico_City',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
  function actionStatus(a,today=date()){const due=String(a.due||a.dueDate||'').slice(0,10);return ['Cerrado','Cancelado'].includes(a.status)?a.status:due&&due<today?'Vencido':a.status==='Por verificar'?'Por verificar':'Pendiente'}
  function inPeriod(a,period){if(!period)return true;const end=new Date(Number(period.slice(0,4)),Number(period.slice(5,7)),0).getDate();const start=String(a.start||a.date||a.due||a.dueDate||'').slice(0,10),due=String(a.due||a.dueDate||'').slice(0,10);return !!start&&start<=period+'-'+end&&(due>=period+'-01'||!['Cerrado','Cancelado'].includes(a.status))}

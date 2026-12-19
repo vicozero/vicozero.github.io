@@ -1,5 +1,5 @@
 /* Sierra Madre Seguridad Operativa - Service Worker (PWA) */
-const CACHE_NAME = 'sm-seguridad-v53';
+const CACHE_NAME = 'sm-seguridad-v54';
 const APP_SHELL = [
   '/',
   '/index.html',
@@ -36,6 +36,7 @@ const APP_SHELL = [
   '/workspace.js',
   '/progress-core.js',
   '/departments.js',
+  '/staff.js',
   '/departments-ui.js',
   '/normative-library.js',
   '/library-page.js',
@@ -84,7 +85,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
   // Operational responses and account data must never enter a shared static cache.
-  if(url.pathname.startsWith('/api/')||url.search)return;
+  if(url.pathname.startsWith('/api/')||(url.search&&!(url.search==='?v=54'&&APP_SHELL.includes(url.pathname)&&url.pathname.endsWith('.js'))))return;
   const isAsset=url.pathname.startsWith('/assets/')||url.pathname.startsWith('/manual/');
   if(!APP_SHELL.includes(url.pathname)&&!isAsset)return;
   event.respondWith((async()=>{
@@ -98,7 +99,7 @@ self.addEventListener('fetch', (event) => {
       return response;
     }catch{
       const cache=await caches.open(CACHE_NAME);
-      const cached=await cache.match(req);
+      const cached=await cache.match(req)||(url.search&&await cache.match(url.pathname));
       if(cached)return cached;
       // Do not substitute an HTML document for a missing module, image or PDF.
       return new Response('Sin conexión. Este recurso no está disponible en el dispositivo.',{status:503,headers:{'Content-Type':'text/plain; charset=utf-8'}});

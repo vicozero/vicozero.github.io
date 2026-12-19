@@ -399,15 +399,15 @@ async function installDepartmentCatalog(){
     if(Array.isArray(catalog)&&catalog.length&&globalThis.SMDepartments?.setCatalog)globalThis.SMDepartments.setCatalog(catalog);
   }catch(error){console.warn('Catálogo de departamentos no disponible; se usa el catálogo embebido.',error);}
   globalThis.SM_DEPARTMENTS=globalThis.SMDepartments?.catalog?.()||catalog;
-  globalThis.SM_DEPARTMENT_CATALOG=catalog;
+  globalThis.SM_DEPARTMENT_CATALOG=catalog;globalThis.SMStaff?.refresh();
   return catalog;
 }
 
 async function loadAppScripts(){
-  const required=['assets/pdf-lib.min.js','formats.js','departments.js','extended-formats.js','progress-core.js','supervisor.js','workspace-pdf.js','report-pdf.js','workspace.js','accounts-ui.js','departments-ui.js','safety-ops-core.js','safety-ops-export.js','safety-ops-ui.js','field-core.js','field-qr.js','field-ui.js','management.js'];
+  const required=['assets/pdf-lib.min.js','formats.js','departments.js','staff.js','extended-formats.js','progress-core.js','supervisor.js','workspace-pdf.js','report-pdf.js','workspace.js','accounts-ui.js','departments-ui.js','safety-ops-core.js','safety-ops-export.js','safety-ops-ui.js','field-core.js','field-qr.js','field-ui.js','management.js'];
   const optional=['session-tracker.js'];
   for(const src of [...required,...optional]){
-    await new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.async=false;s.onload=ok;s.onerror=()=>optional.includes(src)?ok():no(new Error('No se pudo cargar '+src));document.body.append(s);});
+    await new Promise((ok,no)=>{const s=document.createElement('script');s.src=['staff.js','departments-ui.js','supervisor.js','workspace.js','accounts-ui.js','progress-core.js'].includes(src)?src+'?v=54':src;s.async=false;s.onload=ok;s.onerror=()=>optional.includes(src)?ok():no(new Error('No se pudo cargar '+src));document.body.append(s);});
   }
 }
 
@@ -415,7 +415,7 @@ async function loadAppScripts(){
 async function launch(user){
   if(started)return;started=true;
   try{
-    const {connectPortal}=await import('./cloud-portal.js');
+    const {connectPortal}=await import('./cloud-portal.js?v=54');
     const cloud=await connectPortal(app,user,DEFAULT_PERMS);
     globalThis.SM_CLOUD=cloud;
     globalThis.AUTH={user:cloud.me};globalThis.ACCOUNT_USERS=cloud.users;globalThis.ACCOUNT_DIRECTORY=cloud.directory;announceAuth();
@@ -430,7 +430,7 @@ async function launch(user){
     }catch(error){console.warn('Biblioteca normativa no disponible',error);}
     try{
       const {createSafetySuiteStore}=await import('./safety-suite-store.js');
-      const {installTrainingSuite}=await import('./training-suite.js');
+      const {installTrainingSuite}=await import('./training-suite.js?v=54');
       await installTrainingSuite({store:createSafetySuiteStore(cloud.db,cloud.me),me:cloud.me,directory:cloud.directory});
     }catch(error){console.warn('Programa de pláticas no disponible',error);}
     const {startCloudSession,installSessionReport}=await import('./cloud-sessions.js');
@@ -482,7 +482,7 @@ async function legacyLaunch(user){
   const syncEl=by('sync'); if(syncEl){syncEl.textContent='Modo local: datos guardados en este navegador (sin sincronización central)'; syncEl.className='sync local'; syncEl.title='Los datos no se comparten ni sincronizan con otros dispositivos/cuentas desde este modo. Realiza respaldos periódicos.';}
   mountProfile(user);
   try{const {installNormativeLibrary}=await import('./normative-library.js');await installNormativeLibrary();}catch(e){console.warn('Biblioteca normativa no disponible',e);}
-  try{const {createLocalSafetySuiteStore}=await import('./safety-suite-store.js');const {installTrainingSuite}=await import('./training-suite.js');const wsDir=(readWS().users||[]).filter(x=>x.active!==false).map(x=>({id:x.id,name:x.name,unit:x.unit||'',departmentId:x.departmentId||'',role:x.role}));await installTrainingSuite({store:createLocalSafetySuiteStore(me,{directory:wsDir}),me,directory:wsDir});}catch(e){console.warn('Programa de pláticas no disponible',e);}
+  try{const {createLocalSafetySuiteStore}=await import('./safety-suite-store.js');const {installTrainingSuite}=await import('./training-suite.js?v=54');const wsDir=(readWS().users||[]).filter(x=>x.active!==false).map(x=>({id:x.id,name:x.name,unit:x.unit||'',departmentId:x.departmentId||'',role:x.role}));await installTrainingSuite({store:createLocalSafetySuiteStore(me,{directory:wsDir}),me,directory:wsDir});}catch(e){console.warn('Programa de pláticas no disponible',e);}
   try{globalThis.SM_SESSION_TRACKER?.start(me);}catch{}
   document.querySelector('.sign-out')?.addEventListener('click',e=>{e.preventDefault(); try{localStorage.removeItem('sm-local-session');}catch{} localSessionUser=null; signOut(auth);});
   setTimeout(()=>toast('Modo local: los datos se guardan solo en este navegador y no se sincronizan con otros equipos. Descarga respaldos periódicos.'),1200);
@@ -508,7 +508,7 @@ async function launchLocal(user){
   const syncEl=by('sync'); if(syncEl){syncEl.textContent='Modo local: datos guardados en este navegador (sin sincronización central)'; syncEl.className='sync local'; syncEl.title='Los datos no se comparten ni sincronizan con otros dispositivos/cuentas desde este modo. Realiza respaldos periódicos.';}
   document.querySelector('.sign-out')?.addEventListener('click',e=>{e.preventDefault();try{localStorage.removeItem('sm-local-session');}catch{}localSessionUser=null;location.reload();});
   try{const {installNormativeLibrary}=await import('./normative-library.js');await installNormativeLibrary();}catch(e){console.warn('Biblioteca normativa no disponible',e);}
-  try{const {createLocalSafetySuiteStore}=await import('./safety-suite-store.js');const {installTrainingSuite}=await import('./training-suite.js');const wsDir=(readWS().users||[]).filter(x=>x.active!==false).map(x=>({id:x.id,name:x.name,unit:x.unit||'',departmentId:x.departmentId||'',role:x.role}));await installTrainingSuite({store:createLocalSafetySuiteStore(me,{directory:wsDir}),me,directory:wsDir});}catch(e){console.warn('Programa de pláticas no disponible',e);}
+  try{const {createLocalSafetySuiteStore}=await import('./safety-suite-store.js');const {installTrainingSuite}=await import('./training-suite.js?v=54');const wsDir=(readWS().users||[]).filter(x=>x.active!==false).map(x=>({id:x.id,name:x.name,unit:x.unit||'',departmentId:x.departmentId||'',role:x.role}));await installTrainingSuite({store:createLocalSafetySuiteStore(me,{directory:wsDir}),me,directory:wsDir});}catch(e){console.warn('Programa de pláticas no disponible',e);}
   try{globalThis.SM_SESSION_TRACKER?.start(me);}catch{toast('No se pudo guardar el tiempo de sesión. Verifica el almacenamiento del navegador.');}
   setTimeout(()=>toast('Modo local: los datos se guardan solo en este navegador y no se sincronizan con otros equipos. Descarga respaldos periódicos.'),1200);
 }

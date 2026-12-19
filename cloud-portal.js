@@ -187,6 +187,7 @@ export async function connectPortal(app,user,perms,database=null){
        const email=String(body.email||'').trim().toLowerCase();
        const existing=body.id?profiles.find(d=>d.id===body.id):profiles.find(d=>d.data().email?.toLowerCase()===email);
        if(body.id&&!existing)throw Error('Usuario no encontrado. Recarga la lista.');
+       if(body.staffId&&profiles.some(d=>d.id!==existing?.id&&d.data().staffId===body.staffId))throw Error('Esta persona ya está vinculada a una cuenta.');
        if(!email||!String(body.name||'').trim())throw Error('Completa el nombre y el correo.');
        if(profiles.some(d=>d.id!==existing?.id&&d.data().email?.toLowerCase()===email))throw Error('Ese correo ya está asignado.');
        if(existing&&existing.data().email?.toLowerCase()!==email)throw Error('El correo de acceso debe cambiarse mediante Firebase Authentication antes de actualizar el perfil.');
@@ -226,19 +227,34 @@ export async function connectPortal(app,user,perms,database=null){
            if(!snap.exists())throw Error('Actualiza el catálogo.');
            const d=snap.data(), staff=d.notes?.staff||[];
            areas.set(snap.id,{d,ref:snap.ref,staff});
-           for(const p of staff)seen.set(key(p.name),[snap.id,p.role]);
+           for(const p of staff){seen.set(key(p.name),[snap.id,p.role]);for(const n of p.aliases||[])seen.set(key(n),[snap.id,"alias"])}
          }
          let count=0;
          for(const {id:area,name,role} of rows){
            const a=areas.get(area);
-           if(!a||a.d.activo===false||typeof name!=='string'||!key(name)||name.length>200||!['Supervisor','Jefe'].includes(role))throw Error('Revisa el departamento, nombre y puesto de cada fila.');
+           if(!a||a.d.activo===false||typeof name!=='string'||!key(name)||name.length>200||!['Supervisor','Jefe','Superintendente'].includes(role))throw Error('Revisa el departamento, nombre y puesto de cada fila.');
+           if(body.edit){
+             const before=body.edit,src=areas.get(before.departmentId);
+             if(rows.length!==1||!src||typeof before.name!=='string'||typeof area!=='string'||typeof body.active!=='boolean')throw Error('Ficha de personal inválida.');
+             const index=src.staff.findIndex(p=>p.name===before.name&&p.role===before.role&&(p.version||0)===before.version);
+             if(index<0)throw Error('La ficha cambió. Recarga el directorio antes de editar.');
+             const original=src.staff[index];
+             if(key(original.name)!==key(name)&&seen.has(key(name))&&!(original.aliases||[]).some(n=>key(n)===key(name)))throw Error('El nombre ya existe en el directorio.');
+             const trainingKey=original.trainingKey||'dir:'+before.departmentId+':'+key(original.name);
+             const aliases=[...new Set([...(original.aliases||[]),original.name])].filter(n=>key(n)!==key(name));
+             src.staff.splice(index,1);
+             const saved={...original,name:name.trim(),role,active:body.active,trainingKey,aliases,version:before.version+1,
+               staffId:original.staffId||globalThis.SMStaff.idFor(original,before.departmentId)};
+             if(src===a)a.staff.splice(index,0,saved);else a.staff.push(saved);
+             changed.add(src);changed.add(a);count++;continue;
+           }
            const prior=seen.get(key(name));
            if(prior){
              if(prior[0]!==area||prior[1]!==role)throw Error('Ya existe con otra asignación: '+name);
              continue;
            }
            seen.set(key(name),[area,role]);
-           a.staff.push({name:name.trim(),role});
+           a.staff.push({name:name.trim(),role,staffId:crypto.randomUUID(),active:true,version:1});
            changed.add(a);count++;
          }
          for(const {ref,d,staff} of changed){
@@ -387,14 +403,18 @@ if(['reports','actions','plans'].includes(col)){
           if(resolvedDepartment)record.departmentId=resolvedDepartment;
          if(!isAdmin){
            if(old?.assignedAccountId)record.assignedAccountId=old.assignedAccountId;else if(col!=='reports')record.assignedAccountId=me.id;else delete record.assignedAccountId;
-           if(col==='reports'&&!old)record.supervisor=me.name;
+           if(col==='reports'&&!old){
+             const linked=globalThis.SMStaff?.account(me);
+             record.supervisor=linked?.name||me.name;
+           }
            if(col==='actions'&&old){
              if(old.status==='Cerrado')throw Error('La acción cerrada requiere revisión administrativa.');
              for(const key of ['description','owner','unit','requester','source','start','due','priority'])record[key]=old[key];
            }
          }else if(col!=='reports'){
-           const resolved=resolvePerson(people,record,'assignedAccountId',col==='plans'?'person':'owner');
-           if(resolved?.target){record.assignedAccountId=resolved.target.id;record[col==='plans'?'person':'owner']=resolved.target.name;}
+           const linked=record.staffId&&people.filter(p=>p.staffId===record.staffId);
+           const resolved=linked?.length===1?{target:linked[0]}:linked?.length>1?{ambiguous:true}:resolvePerson(people,record,'assignedAccountId',col==='plans'?'person':'owner');
+           if(resolved?.target){record.assignedAccountId=resolved.target.id;if(!record.staffId)record[col==='plans'?'person':'owner']=resolved.target.name;}
            else if(resolved?.ambiguous){
              // No reasignar automáticamente cuando la identidad es ambigua; conservar UID/nombre existentes.
              record._identityWarning='Responsable ambiguo: existen varias cuentas con el mismo nombre. Revisa y asigna por UID.';

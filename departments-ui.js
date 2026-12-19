@@ -18,20 +18,50 @@
     if(!response.ok)throw Error(data.error||'No se pudo completar la operación.');
     return data;
   }
+  function editStaff(p){
+    if(!allowed())return;
+    const dlg=document.createElement('dialog');
+    dlg.style.cssText='width:min(94vw,620px);padding:22px;max-height:90dvh;overflow:auto';
+    dlg.innerHTML=`<form><div class="dialog-top"><h2>${p?'Editar persona':'Nueva persona'}</h2><button type="button" class="close" aria-label="Cerrar ficha">×</button></div>
+      <div style="display:grid;gap:16px;margin:20px 0">
+      <label>Nombre completo<input name="full" maxlength="200" required value="${esc(p?.name)}"></label>
+      <label>Departamento<select name="dep" required><option value="">Selecciona…</option>${items.filter(d=>d.activo!==false).map(d=>'<option value="'+esc(d.id)+'">'+esc(d.name)+'</option>').join('')}</select></label>
+      <label>Puesto<select name="job" required><option>Supervisor</option><option>Jefe</option><option>Superintendente</option></select></label>
+      <label>Estado en el directorio<select name="state"><option value="on">Activo</option><option value="off">Inactivo</option></select></label></div>
+      <p>Los cambios se aplican a nuevas capturas. Los formatos anteriores y los permisos de acceso se conservan.</p>
+      <p role="alert"></p><button class="primary" type="submit">Guardar persona</button></form>`;
+    document.body.append(dlg);dlg.onclose=()=>dlg.remove();
+    const form=dlg.querySelector('form'),f=form.elements;
+    f.dep.value=p?.departmentId||by('staffArea').value&&items.find(d=>d.name===by('staffArea').value)?.id||'';
+    f.job.value=p?.role||'Supervisor';f.state.value=p?.active===false?'off':'on';
+    f.state.disabled=!p;dlg.querySelector('.close').onclick=()=>dlg.close();
+    form.onsubmit=async e=>{
+      e.preventDefault();const save=form.querySelector('[type=submit]');if(save.disabled)return;save.disabled=true;
+      try{
+        const name=f.full.value.trim();
+        if(!name||/[|\t\n]/.test(name))throw Error('Escribe un nombre válido.');
+        const result=await api('department-staff',{rows:[{id:f.dep.value,name,role:f.job.value}],active:f.state.value==='on',
+          edit:p?{name:p.name,role:p.role,departmentId:p.departmentId,version:p.version||0}:null});
+        if(result.added!==1)throw Error('La persona ya existe. Usa Editar en su fila.');
+        dlg.close();by('staffMessage').textContent=p?'Cambios guardados.':'Persona registrada.';
+        await load();
+      }catch(error){form.querySelector('[role=alert]').textContent=error.message}finally{save.disabled=false}
+    };dlg.showModal();
+  }
   function staffPanel(){
     let panel=by('staffDirectory');
     if(!allowed()){panel?.remove();return}
     const key=globalThis.SMDepartments.norm;
-    const all=items.flatMap(d=>(d.notes?.staff||[]).map(p=>({...p,area:d.name})));
+    const all=SMStaff.flatten(items);
     if(!panel){
       panel=document.createElement('section');
       panel.id='staffDirectory';
       panel.className='panel';
-      panel.innerHTML='<div class="section-heading"><h2>Personal por departamento</h2><button class="secondary" id="staffAdd">Agregar personal</button></div>'+
-        '<div id="staffEntry" hidden><p>Una persona por línea. Separa departamento, nombre y puesto con tabuladores al copiar de Excel. Usa Supervisor o Jefe. Las filas idénticas se omiten. Esta carga no crea accesos ni metas.</p>'+
+      panel.innerHTML='<div class="section-heading"><h2>Personal por departamento</h2><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="primary" id="staffOne">Nueva persona</button><button class="secondary" id="staffAdd">Carga masiva</button></div></div>'+
+        '<div id="staffEntry" hidden><p>Una persona por línea. Separa departamento, nombre y puesto con tabuladores al copiar de Excel. Usa Supervisor, Jefe o Superintendente. Las filas idénticas se omiten. Esta carga no crea accesos ni metas.</p>'+
         '<label>Departamento · Nombre · Puesto<textarea style="width:100%;font-size:1rem" rows="6" id="staffText"></textarea></label><button class="primary" id="staffSave">Guardar personal</button></div>'+
-        '<p role="status" id="staffMessage"></p><div class="filter-bar"><input type="search" placeholder="Buscar por nombre" aria-label="Buscar por nombre" id="staffQuery"><select id="staffArea" aria-label="Filtrar departamento"></select><select id="staffRole" aria-label="Filtrar puesto"><option value="">Todos los puestos</option><option>Supervisor</option><option>Jefe</option></select></div>'+
-        '<p id="staffCount"></p><div class="table-wrap" style="max-height:32rem;overflow:auto"><table class="work-table" style="width:100%;text-align:left;font-size:1rem"><thead><tr><th>Departamento</th><th>Nombre</th><th>Puesto</th></tr></thead><tbody id="staffBody"></tbody></table></div>';
+        '<p role="status" id="staffMessage"></p><div class="filter-bar"><input type="search" placeholder="Buscar por nombre" aria-label="Buscar por nombre" id="staffQuery"><select id="staffArea" aria-label="Filtrar departamento"></select><select id="staffRole" aria-label="Filtrar puesto"><option value="">Todos los puestos</option><option>Supervisor</option><option>Jefe</option><option>Superintendente</option></select><select id="staffState" aria-label="Filtrar estado"><option value="">Todos los estados</option><option value="active">Activo</option><option value="off">Inactivo</option></select></div>'+
+        '<p id="staffCount"></p><div class="table-wrap" style="max-height:32rem;overflow:auto"><table class="work-table" style="width:100%;text-align:left;font-size:1rem"><thead><tr><th>Departamento</th><th>Nombre</th><th>Puesto</th><th>Estado</th><th>Acciones</th></tr></thead><tbody id="staffBody"></tbody></table></div>';
       by('departmentSummary').after(panel);
       by('staffAdd').onclick=()=>{by('staffEntry').hidden=!by('staffEntry').hidden};
       by('staffSave').onclick=async()=>{
@@ -42,7 +72,7 @@
             const parts=line.split('\t').map(s=>s.trim());
             const [area,name,title]=parts;
             const id=items.find(d=>key(d.name)===key(area))?.id;
-            const role=['Supervisor','Jefe'].find(r=>key(r)===key(title));
+            const role=['Supervisor','Jefe','Superintendente'].find(r=>key(r)===key(title));
             if(parts.length!==3||!name||!id||!role)throw Error('Revisa la fila '+(i+1)+'. Usa un departamento registrado y un puesto válido.');
             return {id,name,role};
           });
@@ -58,12 +88,18 @@
     area.innerHTML='<option value="">Todos los departamentos</option>'+items.map(d=>'<option>'+esc(d.name)+'</option>').join('');
     area.value=prev;
     function draw(){
-      const list=all.filter(p=>(!area.value||area.value===p.area)&&(!role.value||role.value===p.role)&&key(p.name).includes(key(q.value)));
-      const heads=list.filter(p=>p.role==='Jefe').length;
-      by('staffCount').textContent=list.length+' personas · '+(list.length-heads)+' supervisores · '+heads+' jefes';
-      by('staffBody').innerHTML=list.map(p=>'<tr><td>'+esc(p.area)+'</td><td><strong>'+esc(p.name)+'</strong></td><td>'+esc(p.role)+'</td></tr>').join('');
+      const state=by("staffState").value;const list=all.filter(p=>(!state||state===(p.active?"active":"off"))&&(!area.value||area.value===p.area)&&(!role.value||role.value===p.role)&&key(p.name).includes(key(q.value)));
+      const heads=list.filter(p=>p.role==='Jefe').length,supers=list.filter(p=>p.role==='Superintendente').length;
+      by('staffCount').textContent=list.length+' personas · '+(list.length-heads-supers)+' supervisores · '+heads+' jefes · '+supers+' superintendentes · '+list.filter(p=>!p.active).length+' inactivos';
+      by('staffBody').innerHTML=list.map((p,i)=>'<tr><td>'+esc(p.area)+'</td><td><strong>'+esc(p.name)+'</strong></td><td>'+esc(p.role)+'</td><td>'+(p.active?'Activo':'Inactivo')+'</td><td><button type="button" class="secondary" data-staff-edit="'+i+'" aria-label="Editar a '+esc(p.name)+'">Editar</button> <button type="button" class="secondary" data-staff-history="'+i+'">Historial</button></td></tr>').join('');
+      by('staffBody').onclick=e=>{
+        const b=e.target.closest('button');if(!b)return;
+        if(b.dataset.staffEdit!==undefined)editStaff(list[b.dataset.staffEdit]);
+        if(b.dataset.staffHistory!==undefined)SMStaff.history(list[b.dataset.staffHistory]);
+      };
     }
-    area.onchange=role.onchange=q.oninput=draw;draw();
+    by('staffOne').onclick=()=>editStaff();
+    by('staffState').onchange=area.onchange=role.onchange=q.oninput=draw;draw();
   }
   function render(){
     staffPanel();
@@ -105,7 +141,7 @@
       items=await api('departments');
       if(!Array.isArray(items))items=[];
       loaded=true;
-      globalThis.SMDepartments?.setCatalog(items);
+      globalThis.SMDepartments?.setCatalog(items);globalThis.SM_DEPARTMENT_CATALOG=items;if(globalThis.SM_CLOUD)globalThis.SM_CLOUD.departments=items;globalThis.SMStaff?.refresh();
       render();
     }catch(error){notify(error.message)}
   }
