@@ -11,11 +11,12 @@ const folio=r=>'CS17-'+r.data.ticket.replaceAll('-','').toUpperCase();
 let me,list=[],tickets,certs;
 function build({deps,profiles,events}){
  const admins=new Set([me.owner,...profiles.filter(p=>p.role==='admin').map(p=>p.id)].filter(Boolean));
- const staff=deps.filter(d=>d.activo!==false).flatMap(d=>(Array.isArray(d.notes?.staff)?d.notes.staff:[]).filter(p=>p.role==='Supervisor'&&p.name).map(p=>({name:p.name,area:d.name,key:'dir:'+d.id+':'+norm(p.name)})));
+ const staff=deps.filter(d=>d.activo!==false).flatMap(d=>(Array.isArray(d.notes?.staff)?d.notes.staff:[]).filter(p=>p.active!==false&&p.role==='Supervisor'&&p.name).map(p=>({name:p.name,area:d.name,staffId:p.staffId,key:p.trainingKey||'dir:'+d.id+':'+norm(p.name)})));
  const users=profiles.filter(p=>p.active&&p.role==='supervisor');
  list=staff.slice();
  for(const u of users){
-  const same=staff.filter(p=>norm(p.name)===norm(u.name));
+  const same=staff.filter(p=>u.staffId&&p.staffId?p.staffId===u.staffId:norm(p.name)===norm(u.name));
+  if(!same.length&&deps.some(d=>d.notes?.staff?.some(p=>(p.active===false||p.role!=='Supervisor'||d.activo===false)&&(u.staffId&&p.staffId?u.staffId===p.staffId:[p.name,...(p.aliases||[])].some(n=>norm(n)===norm(u.name))))))continue;
   const area=deps.find(d=>d.id===u.departmentId)?.name||u.unit||u.department;
   const exact=same.filter(p=>norm(p.area)===norm(area));
   const candidates=users.filter(v=>norm(v.name)===norm(u.name));
@@ -49,7 +50,7 @@ function build({deps,profiles,events}){
  const unmatched=n+m-visible.length;
  $('audit').innerHTML='<h2>Consulta global al servidor</h2><p>'+date(Date.now())+' · Hora del centro de México. Los filtros no cambian este resumen.</p>'+
  '<p><strong>'+staff.length+' supervisores de directorio · '+users.length+' cuentas activas con rol Supervisor</strong></p>'+
- '<p>Cuentas vinculadas · '+linked+'<br>Sin vínculo en el directorio · '+(staff.length-linked)+'<br>Cuentas fuera del directorio · '+(users.length-linked)+'</p>'+
+ '<p>Cuentas vinculadas · '+linked+'<br>Sin vínculo en el directorio · '+(staff.length-linked)+'<br>Cuentas sin vínculo activo · '+(users.length-linked)+'</p>'+
  '<p>Intentos desde cuentas · '+auto+' visibles de '+n+' recibidos<br>Importaciones · '+(visible.length-auto)+' visibles de '+m+' recibidas<br>Resultados sin asociar o inválidos · '+unmatched+'</p>'+
  (!users.length?'<p><strong>Sin cuentas de supervisor activas.</strong> El alta en Departamentos solo agrega personal. Para enviar resultados automáticamente se requiere un acceso individual con rol Supervisor en Usuarios y permisos.</p>':'')+
  (unmatched?'<p>Revisa las bajas, cambios de perfil e identificadores antes de volver a importar.</p>':'')+
