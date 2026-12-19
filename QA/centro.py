@@ -95,6 +95,10 @@ with sync_playwright() as pw:
  assert '4 intentos' in p.locator('#people').inner_text()
  assert p.locator('#mistakes .err').count()==17
  for w in (320,390,768,1366):width(w)
+ p.locator('#sync summary').click()
+ audit=p.locator('#audit').inner_text()
+ assert '2 cuentas activas' in audit and '4 visibles de 4 recibidos' in audit and 'Sin vínculo en el directorio · 1' in audit
+ p.locator('#sync summary').click()
  shot('centro')
  p.evaluate("window.notifyCenter()")
  click('big');click('contrast');width(320);click('big');click('contrast');width(1366)
@@ -119,6 +123,10 @@ with sync_playwright() as pw:
  assert qr.text==p.url
  p.reload();assert p.locator('.cert').is_visible()
  p.goto(center+'#falso');p.get_by_text('Folio sin validar').wait_for()
+ p.evaluate("localStorage.empty='1'; localStorage.removeItem('events')");p.goto(center);p.reload()
+ p.locator('#sync summary').click()
+ assert 'Sin cuentas de supervisor activas' in p.locator('#audit').inner_text() and '0 visibles de 0 recibidos' in p.locator('#audit').inner_text()
+ print('PASS diagnóstico con y sin cuentas activas')
  p.evaluate("localStorage.uid='s1'");p.reload();assert p.locator('#details').is_hidden()
  assert not errors and not writes
  print('PASS centro, acceso, 4 intentos, importación, errores, departamentos, constancia y lectura QR')

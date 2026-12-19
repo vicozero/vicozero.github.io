@@ -43,6 +43,17 @@ function build({deps,profiles,events}){
    if(r.pass&&e){r.issued=e.createdAt.toMillis();r.snapshot=e.snapshot;r.by=profiles.find(a=>a.id===e.actorUid)?.name||'Administración';certs.set(r.data.ticket,{p,r})}
   }
  }
+ const linked=staff.filter(p=>p.uid).length;
+ const n=events.filter(e=>e.kind==='attempt').length,m=events.filter(e=>e.kind==='import').length;
+ const visible=list.flatMap(p=>p.history),auto=visible.filter(r=>r.source==='attempt').length;
+ const unmatched=n+m-visible.length;
+ $('audit').innerHTML='<h2>Consulta global al servidor</h2><p>'+date(Date.now())+' · Hora del centro de México. Los filtros no cambian este resumen.</p>'+
+ '<p><strong>'+staff.length+' supervisores de directorio · '+users.length+' cuentas activas con rol Supervisor</strong></p>'+
+ '<p>Cuentas vinculadas · '+linked+'<br>Sin vínculo en el directorio · '+(staff.length-linked)+'<br>Cuentas fuera del directorio · '+(users.length-linked)+'</p>'+
+ '<p>Intentos desde cuentas · '+auto+' visibles de '+n+' recibidos<br>Importaciones · '+(visible.length-auto)+' visibles de '+m+' recibidas<br>Resultados sin asociar o inválidos · '+unmatched+'</p>'+
+ (!users.length?'<p><strong>Sin cuentas de supervisor activas.</strong> El alta en Departamentos solo agrega personal. Para enviar resultados automáticamente se requiere un acceso individual con rol Supervisor en Usuarios y permisos.</p>':'')+
+ (unmatched?'<p>Revisa las bajas, cambios de perfil e identificadores antes de volver a importar.</p>':'')+
+ (n===0?'<p>Aún no se puede comprobar un envío real desde una cuenta de supervisor.</p>':'');
 }
 function bar(title,n,total,label,cls=''){
  return '<div class="bar '+cls+'"><b>'+label+'</b>'+title+'<progress aria-label="'+title+'" value="'+n+'" max="'+Math.max(1,total)+'"></progress></div>'
@@ -59,7 +70,7 @@ function render(){
  return {id,n:sum(attempts.map(r=>!r.data.correct[i]))+(j<0?0:sum(attempts.map(r=>!r.data.cases[j]))),total:attempts.length*(j<0?1:2)}
  }).filter(x=>x.n).sort((a,b)=>b.n-a.n);
  $('mistakes').innerHTML=errors.map(x=>bar(name(x.id),x.n,x.total,x.n+' de '+x.total,'err')).join('')||(attempts.length?'Sin errores registrados.':'Sin intentos registrados.');
- $('people').innerHTML=group.filter(p=>(!$('status').value||p.status===$('status').value)&&norm(p.name).includes(norm($('search').value))).map(p=>'<div class="row"><div><strong>'+esc(p.name)+'</strong><br>'+esc(p.area)+' · '+p.history.length+' intentos</div><span class="badge">'+p.status+'</span><div>'+(p.history.length?'Último · '+score(p.history[0]):'Sin evaluar')+'</div><button data-person="'+list.indexOf(p)+'">Historial</button></div>').join('')||'Sin coincidencias.';
+ $('people').innerHTML=group.filter(p=>(!$('status').value||p.status===$('status').value)&&norm(p.name).includes(norm($('search').value))).map(p=>'<div class="row"><div><strong>'+esc(p.name)+'</strong><br>'+esc(p.area)+' · '+(p.uid?'Cuenta de supervisor':'Sin vínculo de supervisor')+' · '+p.history.length+' intentos</div><span class="badge">'+p.status+'</span><div>'+(p.history.length?'Último · '+score(p.history[0]):'Sin evaluar')+'</div><button data-person="'+list.indexOf(p)+'">Historial</button></div>').join('')||'Sin coincidencias.';
 }
 function show(html){
  $('panel').hidden=true;$('details').hidden=false;$('details').innerHTML='<button id="back">← Volver al centro</button>'+html;
