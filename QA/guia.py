@@ -62,20 +62,21 @@ with sync_playwright() as pw:
   assert p.locator('#next').count()==1
   click('home');assert p.locator('.done').count()==i+1
   print('PASS',i+1,flush=True)
- for attempt in range(2):
+ assert p.locator('a[href="instructor.pdf"]').count()==1
+ for attempt in range(4):
   width(1366);click('test')
   if attempt==0:p.locator('#code').fill('SUP-07')
   click('start');assert p.locator('fieldset').count()==17
   click('sendQuiz');assert p.locator('#quiz').is_visible()
-  p.evaluate("""n=>{for(let i=0;i<17;i++)document.querySelector('input[name=q'+i+'][value="'+(n===0?6:5)+'"]').click()}""",attempt)
+  p.evaluate("""n=>{for(let i=0;i<17;i++)document.querySelector('input[name=q'+i+'][value="'+(i<[0,17,13,14][n]?5:6)+'"]').click()}""",attempt)
   p.reload();assert p.locator('input:checked').count()==17
   click('sendQuiz')
   for i in range(17,20):
-   fill(i,attempt==0 and i==17);click('finish')
+   fill(i,attempt<2 and i==17);click('finish')
   shot('resultado'+str(attempt))
   print(p.locator('.hero').inner_text(),flush=True)
-  assert ('Aprobado' if attempt else 'Requiere refuerzo') in p.locator('.hero').inner_text()
-  assert ('3/3' if attempt else '2/3') in p.locator('.hero').inner_text()
+  assert ('Aprobado' if attempt==3 else 'Requiere refuerzo') in p.locator('.hero').inner_text()
+  assert ('3/3' if attempt>=2 else '2/3') in p.locator('.hero').inner_text()
   p.pdf(path=out/('informe'+str(attempt)+'.pdf'),format='Letter')
   click('return')
  click('clear');assert not p.locator('.done').count()
