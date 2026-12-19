@@ -13,3 +13,4 @@ export async function setDoc([k,id],d){
  if(k!=='auditLog'||a[id]||d.actorUid!==(localStorage.uid||'s1')||!d.createdAt||!d.target||!d.action)throw Error();
  a[id]=d;localStorage.events=JSON.stringify(a)
 }
+export function onSnapshot(q,fn){window.notifyCenter=()=>fn({metadata:{},size:1});fn({metadata:{},size:0})}

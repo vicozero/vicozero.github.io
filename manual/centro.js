@@ -1,4 +1,4 @@
-import {session,read,record,watch} from './registro.js';
+import {session,read,record,watch,updates} from './registro.js';
 const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase().replace(/\s+/g,' ');
 const validId=s=>typeof s==='string'&&/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(s);
@@ -40,7 +40,7 @@ function build({deps,profiles,events}){
   p.pass=p.history.some(r=>r.pass);p.status=p.pass?'Capacitado':p.history.length?'Refuerzo':'Pendiente';
   for(const r of p.history){
    const e=rows.find(v=>v.kind==='issue'&&admins.has(v.actorUid)&&v.attempt===r.data.ticket&&v.actorUid!==p.uid&&v.createdAt.toMillis()>=r.at);
-   if(r.pass&&e){r.issued=e.createdAt.toMillis();r.by=profiles.find(a=>a.id===e.actorUid)?.name||'Administración';certs.set(r.data.ticket,{p,r})}
+   if(r.pass&&e){r.issued=e.createdAt.toMillis();r.snapshot=e.snapshot;r.by=profiles.find(a=>a.id===e.actorUid)?.name||'Administración';certs.set(r.data.ticket,{p,r})}
   }
  }
 }
@@ -102,7 +102,7 @@ function historyView(p){
  $('details').querySelectorAll('[data-show]').forEach(b=>b.onclick=()=>certificate(p.history[b.dataset.show].data.ticket));
  $('details').querySelectorAll('[data-issue]').forEach(b=>b.onclick=()=>{
   const r=p.history[b.dataset.issue];
-  if(confirm('¿Confirmas la identidad de '+p.name+' y la revisión presencial del intento '+r.data.code+' con el instructor?'))write(crypto.randomUUID(),{kind:'issue',attempt:r.data.ticket},r.data.ticket)
+  if(confirm('¿Confirmas la identidad de '+p.name+' y la revisión presencial del intento '+r.data.code+' con el instructor?'))write(crypto.randomUUID(),{kind:'issue',attempt:r.data.ticket,snapshot:{name:p.name,area:p.area}},r.data.ticket)
  })
 }
 function certificate(id){
@@ -112,7 +112,7 @@ function certificate(id){
  history.replaceState(null,'',url);
  const m=SMFieldQR.encode(url),side=m.length+8;
  const svg='<svg role="img" aria-label="QR de verificación" viewBox="0 0 '+side+' '+side+'" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="white"/><path fill="black" d="'+m.map((row,y)=>row.map((v,x)=>v?'M'+(x+4)+' '+(y+4)+'h1v1h-1z':'').join('')).join('')+'"/></svg>';
- show('<button id="print">Imprimir o guardar PDF</button><div class="cert"><img src="/assets/sierra-madre.png" alt="Sierra Madre"><h2>Constancia de capacitación</h2><p>Centinela · La Guitarra</p><h3>'+esc(p.name)+'</h3><p>'+esc(p.area)+'</p><p>Aprobó la capacitación en el uso de los 17 formatos de supervisión.</p><strong>'+score(r)+'</strong><p>Emitida el '+date(r.issued)+' · Hora del centro de México</p>'+svg+'<p><strong>'+folio(r)+'</strong></p><p>Verificación con acceso de administrador en Centinela</p><hr><p>'+esc(r.by)+' · Validación</p><footer>Uso interno. Acredita el manejo del portal. Las autorizaciones para trabajar en campo se gestionan por separado.</footer></div>');
+ show('<button id="print">Imprimir o guardar PDF</button><div class="cert"><img src="/assets/sierra-madre.png" alt="Sierra Madre"><h2>Constancia de capacitación</h2><p>Centinela · La Guitarra</p><h3>'+esc(r.snapshot?.name||p.name)+'</h3><p>'+esc(r.snapshot?.area||p.area)+'</p><p>Aprobó la capacitación en el uso de los 17 formatos de supervisión.</p><strong>'+score(r)+'</strong><p>Emitida el '+date(r.issued)+' · Hora del centro de México</p>'+svg+'<p><strong>'+folio(r)+'</strong></p><p>Verificación con acceso de administrador en Centinela</p><hr><p>'+esc(r.by)+' · Validación</p><footer>Uso interno. Acredita el manejo del portal. Las autorizaciones para trabajar en campo se gestionan por separado.</footer></div>');
  $('print').onclick=()=>window.print()
 }
 async function load(){
@@ -133,6 +133,14 @@ try{
  else{
   watch(me.uid);await load();$('info').textContent='';
   const route=()=>location.hash?certificate(location.hash.slice(1)):home();
-  window.onhashchange=route;route()
+  window.onhashchange=route;route();
+  let pending=false;
+  const failed=()=>{$('info').textContent='Actualización automática interrumpida. Pulsa Actualizar para volver a consultar.'};
+  const refresh=async()=>{
+   if($('panel').hidden){pending=true;return}
+   pending=false;try{await load()}catch{failed()}
+  };
+  updates(refresh,failed);
+  new MutationObserver(()=>{if(pending&&!$('panel').hidden)refresh()}).observe($('panel'),{attributes:true,attributeFilter:['hidden']})
  }
 }catch(error){$('info').textContent='No se pudo consultar el centro. Revisa la sesión, la conexión y los permisos de la base de datos.'}

@@ -16,7 +16,7 @@ function sync(r){
  };
  if(r.sent){status.textContent='Registrado en el Centro de capacitación.';return}
  if(!r.uid){status.textContent='Guarda el archivo de resultado y entrégalo al administrador para registrarlo.';return}
- retry.onclick=()=>sync(r);retry.hidden=true;status.textContent='Guardando intento…';
+ retry.onclick=()=>sync(r);retry.hidden=true;status.textContent='Guardando intento… Si tarda, descarga el archivo antes de salir.';
  cloud.then(async c=>{
   if(c?.user?.uid!==r.uid)throw Error();
   await c.api.record(r.uid,r.ticket,{kind:'attempt',data});
@@ -31,7 +31,7 @@ by('large').onclick=()=>by('large').setAttribute('aria-pressed',document.body.cl
 by('dark').onclick=()=>document.body.classList.toggle('dark');
 function screen(markup,report=false){
  by('status').textContent='';
- by('head').innerHTML=btn('home','← Temario')+'<strong>'+count()+' de 17 prácticas</strong><progress aria-label="Prácticas completadas" value="'+count()+'" max="17"></progress><small>SIMULADOR · SIN ENVÍOS</small>';
+ by('head').innerHTML=btn('home','← Temario')+'<strong>'+count()+' de 17 prácticas</strong><progress aria-label="Prácticas completadas" value="'+count()+'" max="17"></progress><small>SIMULADOR · 17 FORMATOS</small>';
  by('home').onclick=home;app.className=report?'result':'';app.innerHTML=markup;
  window.scrollTo(0,0);app.focus({preventScroll:true});persist()
 }
@@ -41,7 +41,7 @@ function home(){
  const next=lessons.findIndex(([id])=>!state.done[id]);
  screen('<section class="hero"><small>SIERRA MADRE · LA GUITARRA</small><h2>Aprende a usar los 17 formatos</h2><p>Trabaja con las fichas ficticias de cada turno. Copia los datos indicados, guarda el avance y revisa las correcciones. Los ejercicios reproducen campos del portal y se mantienen separados de los registros reales.</p><div class="barra">'+(next>=0?btn('continue',count()?'Continuar práctica':'Comenzar práctica','go'):'')+btn('test',state.exam?'Reanudar evaluación':'Evaluación final',next<0?'go':'')+(state.last?btn('view','Ver último resultado'):'')+'</div></section>'+
  '<details><summary>Plan del instructor y criterios de aprobación</summary><p><a href="instructor.pdf" target="_blank" rel="noopener">Guía del instructor y lista de resultados (PDF)</a></p><p>Organiza cuatro sesiones de 30 a 45 minutos y una evaluación individual de 30 minutos. En cada sesión demuestra el primer caso del bloque, deja que cada persona complete los demás y revisen juntos los errores. Los tiempos son orientativos.</p><p>Usa una pestaña independiente por participante. Pide que localice una plantilla, recupere un borrador y explique cómo confirmar un folio finalizado. No introduzcas datos personales ni fotografías de la operación.</p><p>Al completar las 17 prácticas se habilitan 17 preguntas y tres capturas nuevas. Criterio propuesto para esta capacitación: 14 aciertos de 17 y las tres capturas correctas. Al terminar, guarda el resultado como PDF y revisa los temas pendientes con cada participante.</p></details>'+
- '<p class="muted">El avance se conserva al recargar esta pestaña. Guarda el resultado antes de cerrarla o cambiar de participante. '+(state.code?'Código actual · '+esc(state.code):'')+'</p>'+
+ '<p class="muted">El avance se conserva al recargar esta pestaña. Solo se registra la evaluación final cuando confirmas tu cuenta de supervisor. Guarda el resultado antes de cerrarla o cambiar de participante. '+(state.code?'Código actual · '+esc(state.code):'')+'</p>'+
  blocks.map(([a,b,label])=>'<h3>'+label+'</h3><div class="grid">'+lessons.slice(a,b).map(([id],j)=>'<button type="button" data-i="'+(a+j)+'" class="'+(state.done[id]?'done':'')+'"><small>'+String(a+j+1).padStart(2,'0')+' / '+(state.done[id]?'✓ Completada':state.drafts[id]?'Borrador':'Por practicar')+'</small><strong>'+esc(cat(id).name)+'</strong><span>'+goals[a+j]+'</span></button>').join('')+'</div>').join('')+
  '<div class="barra">'+btn('bottom','Ir a la evaluación','go')+btn('clear','Cambiar participante')+'</div>');
  by('home').hidden=true;app.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>practice(+b.dataset.i));

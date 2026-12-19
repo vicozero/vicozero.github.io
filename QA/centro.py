@@ -96,6 +96,8 @@ with sync_playwright() as pw:
  assert p.locator('#mistakes .err').count()==17
  for w in (320,390,768,1366):width(w)
  shot('centro')
+ p.evaluate("window.notifyCenter()")
+ click('big');click('contrast');width(320);click('big');click('contrast');width(1366)
  p.select_option('#area','Mina');assert '50 %' in p.locator('#stats').inner_text()
  p.select_option('#status','Pendiente');assert p.locator('#people .row').count()==1
  p.locator('[data-person]').first.click()
