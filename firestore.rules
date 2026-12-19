@@ -554,6 +554,30 @@ service cloud.firestore {
         && request.resource.data.updatedAt == request.time;
       allow delete: if false;
     }
+    // Supervisor 1.8. One random id per sign-in. Closed sessions cannot be reopened.
+    match /mobileDevices/{sid} {
+      function fields18() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['uid','model','version','department','seen','started','sync','pending','sent','state'])
+          && d.uid == request.auth.uid && d.model is string && d.model.size() <= 100
+          && d.department is string && d.department.size() <= 100
+          && d.version is string && d.version.size() <= 16
+          && d.seen == request.time && d.started is timestamp
+          && (d.sync == null || (d.sync is timestamp && d.sync <= request.time))
+          && d.pending is int && d.pending >= 0 && d.sent is int && d.sent >= 0
+          && d.state in ['open','closed'];
+      }
+      allow get: if administrator() || (activeOperator() &&
+        (!exists(/databases/$(database)/documents/mobileDevices/$(sid)) || resource.data.uid == request.auth.uid));
+      allow list: if administrator();
+      allow create: if sessionOwner() && sid.matches('[a-f0-9-]{36}') && fields18()
+        && request.resource.data.started == request.time && request.resource.data.state == 'open';
+      allow update: if resource.data.state == 'open' && (
+        (sessionOwner() && resource.data.uid == request.auth.uid && fields18()
+          && request.resource.data.started == resource.data.started)
+        || (administrator() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state'])
+          && request.resource.data.state == 'revoked'));
+    }
     match /{document=**} {
       allow read, write: if false;
     }
