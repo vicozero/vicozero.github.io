@@ -18,3 +18,9 @@
 @media(min-width:801px){body.sidebar-collapsed #sidebar>.smHelp{display:none}}
 }
 @media print{.smHelp,#smLine,#smGuide,#smSteps{display:none!important}}
+#smSteps::backdrop{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+#smFocus:before{content:"➜";position:absolute;left:5px;top:-38px;background:#ffce65;color:#102637;font:bold 24px/32px system-ui;width:32px;text-align:center;border-radius:50%;transform:rotate(90deg)}
+#smGuide .smExit{display:none}
+#smGuide iframe{background:#fff}
+#sidebar>.smHelp{order:0}
+#smPanel{overscroll-behavior:contain}

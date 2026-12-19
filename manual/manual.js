@@ -9,7 +9,7 @@ function stop(){if(voice){speechSynthesis.cancel();voice=null}$('voz').textConte
 function list(){
  const terms=norm($('buscar').value).trim().split(/\s+/);
  filtered=all.filter(x=>x.r.includes(role())&&terms.every(t=>norm([x.t,...x.a].join(' ')).includes(t)));
- $('lista').replaceChildren();$('conteo').textContent=filtered.length?filtered.length+' temas':'Sin coincidencias. Prueba con otra palabra.';
+ $('lista').replaceChildren();$('conteo').textContent=filtered.length?filtered.length+(filtered.length===1?' tema':' temas'):'Sin coincidencias. Prueba con otra palabra.';
  filtered.forEach(x=>{const b=document.createElement('button');b.textContent=x.t;b.dataset.topic=x.k;b.onclick=()=>show(x,true);$('lista').append(b)});
 }
 function show(x,focus=false){
@@ -41,7 +41,7 @@ $('zoom').onclick=$('foto').onclick=()=>{$('grande').src=$('foto').src;$('grande
 $('regresa').onclick=()=>$('visor').close();
 $('voz').onclick=()=>{
  if(voice)return stop();
- if(!window.speechSynthesis){$('aviso').textContent='El dispositivo no ofrece lectura en voz alta.';return}
+ if(!window.speechSynthesis||!window.SpeechSynthesisUtterance){$('aviso').textContent='El dispositivo no ofrece lectura en voz alta.';return}
  const u=new SpeechSynthesisUtterance([current.t,...current.a].join('. '));u.lang='es-MX';u.rate=.92;voice=u;
  u.onend=()=>{if(voice===u){voice=null;$('voz').textContent='Escuchar'}};
  u.onerror=()=>{if(voice===u){u.onend();$('aviso').textContent='Revisa la voz en español del dispositivo.'}};
@@ -65,6 +65,16 @@ const tasks={
 function practice(){
  stop();const [title,brief,fields]=tasks[role()];$('caso').textContent=title;$('reto').textContent=brief;$('resultado').textContent='';$('campos').replaceChildren();
  fields.forEach(([name,options])=>{const l=document.createElement('label');l.textContent=name;const s=document.createElement('select');s.add(new Option('Elige una respuesta',''));options.forEach((v,i)=>s.add(new Option(v,i)));l.append(s);$('campos').append(l)});
+ const sim=document.createElement('div');sim.id='sim';
+ sim.innerHTML='<strong>Ensayo de captura · Solo en memoria</strong><label>Referencia ficticia<input maxlength="50" placeholder="Ej. TALLER-01" autocomplete="off"></label><button type="button">Guardar borrador de prueba</button><output></output>';
+ const field=sim.querySelector('input'),msg=sim.querySelector('output'),save=sim.querySelector('button');
+ let draft='';
+ save.onclick=()=>{
+ if(field.disabled){field.disabled=false;field.value=draft;field.focus();msg.textContent='Borrador recuperado. Puedes corregirlo.';save.textContent='Guardar borrador de prueba';return}
+ if(!field.value.trim()){msg.textContent='Escribe una referencia de prueba.';return}
+ draft=field.value.trim();field.disabled=true;field.value='';msg.textContent='Borrador de práctica listo. Se borra al salir.';save.textContent='Retomar borrador'
+ };
+ $('campos').append(sim);
  if(!$('lab').open)$('lab').showModal()
 }
 $('practica').onclick=$('otra').onclick=practice;

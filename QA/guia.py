@@ -1,5 +1,14 @@
 """Render the portal in an isolated browser with an empty, in-memory service."""
 import json, pathlib, re, shutil
+topics=json.loads(pathlib.Path("manual/temas.json").read_text())
+assert len(topics)==len(set(x['k'] for x in topics))==68
+for x in topics:
+ f=pathlib.Path('manual/pics/'+x['k']+'.jpg').read_bytes()
+ assert f[:2]==b'\xff\xd8' and f[-2:]==b'\xff\xd9'
+for k in ['manual-A','manual-G','manual-S','rapida']:
+ f=pathlib.Path('manual/'+k+'.pdf').read_bytes()
+ assert f.startswith(b'%PDF') and f.rstrip().endswith(b'%%EOF')
+print('PASS assets')
 from playwright.sync_api import sync_playwright
 from urllib.parse import urlsplit
 out=pathlib.Path('capturas');out.mkdir(exist_ok=True)
@@ -28,7 +37,7 @@ def route(r):
 with sync_playwright() as pw:
  b=pw.chromium.launch(executable_path=shutil.which('google-chrome'),args=['--disable-background-networking'])
  p=b.new_page(viewport={'width':1440,'height':1050},service_workers='block')
- p.set_default_timeout(1800)
+ p.set_default_timeout(3500)
  p.route('**/*',route)
  p.on('pageerror',lambda e:print('PAGE',str(e)[:170]))
  p.goto('https://centinela.test/')
@@ -40,7 +49,7 @@ with sync_playwright() as pw:
    if not box:return
    p.screenshot(path=out/(name+'.jpg'),type='jpeg',quality=88,clip={'x':max(0,box['x']),'y':max(0,box['y']),'width':min(1440-max(0,box['x']),box['width']),'height':min(1050-max(0,box['y']),box['height'],520)},animations='disabled')
   except Exception as e:print('missing',name,str(e)[:80])
- p.add_style_tag(content="header:not(.v45-banner){position:static!important}#sync,#folio,.session-timer{visibility:hidden!important}")
+ 
  p.locator('.access-card').evaluate('(c,v)=>c.innerHTML=v',login)
  shot('login','.access-card')
  p.locator('.access-top .smHelp').click()
@@ -66,6 +75,14 @@ with sync_playwright() as pw:
   except Exception as e:print('press',sel,str(e)[:75])
  def close():
   p.evaluate("()=>document.querySelectorAll('dialog[open]').forEach(e=>e.close())")
+ def helpcheck(k):
+  p.locator('#smLine button').evaluate('b=>b.click()')
+  frame.locator('#titulo').get_by_text(next(x['t'] for x in topics if x['k']==k),exact=True).wait_for()
+  frame.locator('#tour').click()
+  p.locator('#smSteps[open]').wait_for()
+  print('MODULE',k,p.locator('#smCounter').inner_text())
+  assert p.locator('#smCounter').inner_text().startswith('Paso')
+  p.locator('#smButtons button').last.click()
  shot('header','header')
  p.locator('#smLine button').click()
  frame.locator('#titulo').get_by_text('Centro de control',exact=True).wait_for()
@@ -79,10 +96,19 @@ with sync_playwright() as pw:
   for i,v in enumerate(answers):frame.locator('#campos select').nth(i).select_option(str(v))
   frame.locator('#comprobar').click()
   assert '3 de 3' in frame.locator('#resultado').inner_text()
+  frame.locator('#sim input').fill("TALLER-01")
+  frame.locator('#sim button').click()
+  frame.locator('#sim button').click()
+  assert frame.locator('#sim input').input_value()=='TALLER-01'
   frame.locator('#otra').click()
+  assert not frame.locator('#sim input').input_value()
   assert frame.locator('#campos select').first.input_value()==''
   frame.locator('#fin').click()
   print('PASS',profile)
+ frame.locator('#perfil').select_option('A')
+ assert frame.locator('body').evaluate("""async b=>{for(const x of b.querySelectorAll('nav button')){x.click();await b.querySelector('#foto').decode();if(!b.querySelector('#foto').naturalWidth)return false}return true}""")
+ print('PASS 68 topics')
+ frame.locator('#perfil').select_option('G')
  frame.locator('#buscar').fill('vigencias')
  frame.locator('#lista button').first.click()
  frame.locator('#zoom').click()
@@ -124,12 +150,12 @@ with sync_playwright() as pw:
  for k in p.locator('nav button[data-view]').evaluate_all("ls=>ls.map(b=>b.dataset.view)"):
   if k=='dashboard':continue
   press('nav [data-view="'+k+'"]')
-  shot(k,'#'+k)
+  shot(k,'#'+k);helpcheck(k)
   if k=='notices':press('#v27ShiftNew');shot('shift','#v27ShiftDialog');close()
   for sub in {'actions':'addAction','users':'addUser','team':'addPerson','departments':'addDepartment','notices':'composeNotice'}.get(k,'').split():
    press('#'+sub);shot(sub,'dialog[open]');close()
  for k,t in [('trainingSuite','training-suite'),('normativeLibrary','normative')]:
-  press('[data-'+t+'-view]');shot(k,'#'+k)
+  press('[data-'+t+'-view]');shot(k,'#'+k);helpcheck(k)
  press('nav [data-view="dashboard"]')
  p.set_viewport_size({'width':390,'height':844});p.wait_for_timeout(450);p.evaluate('window.scrollTo(0,0)');p.screenshot(path=out/'mobile.jpg')
  print('writes',writes);assert not writes

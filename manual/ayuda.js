@@ -31,7 +31,7 @@ function launch(id){
  frame.src='/manual/manual.html?'+params;modal.showModal()
 }
 modal.querySelector('button').onclick=()=>modal.close();
-modal.addEventListener('close',()=>{frame.removeAttribute('src');last?.focus?.({preventScroll:true})});
+modal.addEventListener('close',()=>{if(!modal.open){frame.removeAttribute('src');last?.focus?.({preventScroll:true})}});
 function add(parent,text,ctx=false,first=false){
  if(!parent||parent.querySelector(':scope > .smHelp'))return;
  const btn=document.createElement('button');btn.type='button';btn.className='smHelp';btn.textContent=text;
@@ -46,7 +46,7 @@ if(header){const line=document.createElement('div');line.id='smLine';header.afte
 function helpDialog(d){
  if(!d.open||d===modal||d===tour)return;
  const top=d.querySelector('.dialog-top')||d.querySelector('h2')?.parentElement;
- if(top&&top!==d&&top.tagName!=='FORM')add(top,'? Ayuda',true);
+ if(top&&top!==d&&top.tagName!=='FORM')add(top,'? Ayuda',true);else if(windows[d.id])add(d,'? Ayuda',true,true);
 }
 new MutationObserver(changes=>{for(const c of changes){if(c.target.tagName==='DIALOG')helpDialog(c.target);
  for(const n of c.addedNodes)if(n.nodeType===1&&n.matches('dialog[open]'))helpDialog(n)}}).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['open']});
@@ -90,6 +90,7 @@ addEventListener('message',async e=>{
  const opened=get('dialog[open]:not(#smGuide):not(#smSteps)');
  const candidates=topic.s.split(',').map(s=>[...document.querySelectorAll(s)].find(n=>visible(n)&&(!opened||opened.contains(n)))).filter(Boolean);
  steps=[...new Set(candidates)];
+ if(opened&&topic.k.startsWith('fmt-')&&opened.id==='editor'&&context()!==topic.k)steps=[];
  if(!opened&&topic.k!==context()&&!['v22PrefsButton','v22SearchButton','v23QuickButton','mobile','v26CenterOpen','v25ReportOpen','newReport','assign','addPerson','addUser','addDepartment','addAction','shift','composeNotice','sessions'].includes(topic.k)&&!topic.k.startsWith('field')&&!topic.k.startsWith('v40'))steps=[];
  index=0;origin=scrollY;modal.close();tour.showModal();paint()
 });
