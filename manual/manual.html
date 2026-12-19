@@ -1,0 +1,10 @@
+<!doctype html><html lang="es-MX"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Centinela · Manual visual</title><link rel="stylesheet" href="manual.css"><script defer src="manual.js"></script></head>
+<body><header><img src="/assets/sierra-madre.png" alt="Sierra Madre"><div><small>CENTINELA  /  SEGURIDAD</small><h1>Manual visual</h1></div><button id="salir">Cerrar</button></header>
+<main><div class="barra"><label>Guía para <select id="perfil"><option value="S">Supervisor</option><option value="A">Administrador</option><option value="G">Gerencia</option></select></label><a id="libro">Manual PDF</a><a href="rapida.pdf" target="_blank" rel="noopener">Guía de 2 hojas</a><button id="practica">Practicar</button><button id="letra" aria-pressed="false">A+</button><button id="tema">Contraste</button></div>
+<p id="intro"></p><div class="layout"><aside><label>Buscar en esta guía<input id="buscar" type="search" placeholder="Folio, cierre, EPP…"></label><div id="conteo" role="status"></div><nav id="lista" aria-label="Temas"></nav></aside>
+<article id="ficha" tabindex="-1"><div id="grupo">Cargando temas…</div><h2 id="titulo"></h2><div class="barra"><button id="tour">Recorrido en pantalla</button><button id="voz">Escuchar</button><button id="zoom">Ampliar captura</button></div><p id="aviso" role="status"></p>
+<figure><img id="foto" alt=""><figcaption>Captura del portal en pruebas · Datos de ejemplo</figcaption></figure>
+<ol id="pasos"></ol><div class="nota" id="nota"></div><div class="barra" id="pie"><button id="prev">← Anterior</button><button id="next">Siguiente →</button></div></article></div></main>
+<dialog id="visor" aria-label="Captura ampliada"><button id="regresa">Cerrar ampliación</button><div><img alt="" id="grande"></div></dialog>
+<dialog id="lab" aria-labelledby="caso"><small>PRÁCTICA AISLADA · DATOS FICTICIOS</small><h2 id="caso"></h2><p id="reto"></p><div id="campos"></div><div id="resultado" role="status"></div><div class="barra"><button id="comprobar">Comprobar</button><button id="otra">Repetir</button><button id="fin">Salir de práctica</button></div></dialog>
+</body></html>

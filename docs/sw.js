@@ -1,5 +1,5 @@
 /* Sierra Madre Seguridad Operativa - Service Worker (PWA) */
-const CACHE_NAME = 'sm-seguridad-v49';
+const CACHE_NAME = 'sm-seguridad-v50';
 const APP_SHELL = [
   '/',
   '/index.html',
@@ -10,6 +10,8 @@ const APP_SHELL = [
   '/phase3.css',
   '/field.css',
   '/lectura.css',
+  '/manual/ayuda.css',
+  '/manual/ayuda.js',
   '/field-core.js',
   '/field-qr.js',
   '/field-ui.js',
@@ -75,7 +77,7 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
   // Operational responses and account data must never enter a shared static cache.
   if(url.pathname.startsWith('/api/')||url.search)return;
-  const isAsset=url.pathname.startsWith('/assets/');
+  const isAsset=url.pathname.startsWith('/assets/')||url.pathname.startsWith('/manual/');
   if(!APP_SHELL.includes(url.pathname)&&!isAsset)return;
   event.respondWith((async()=>{
     try{
