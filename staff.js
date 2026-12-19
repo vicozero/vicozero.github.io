@@ -80,10 +80,23 @@
     selected.value=dep.value;
     if(options.length){dep.replaceWith(selected)}
     const department=f.department;
+    const label=department.closest?.('label'),observer=who.closest?.('label');
+    if(label&&observer){observer.before(label);observer.after(badge)}
     if(!admin&&row.staffId)department.setAttribute('aria-readonly','true');
+    if(admin&&label&&observer){
+      const hint=document.createElement('small');
+      hint.textContent='Elige primero un departamento o busca por nombre.';
+      hint.style.cssText='grid-column:1/-1;font-size:1rem;line-height:1.4';
+      label.before(hint);
+    }
     const dl=document.createElement('datalist');dl.id='smObserverNames';panel.append(dl);
     if(admin){listFor(who,dl.id);who.placeholder='Escribe o selecciona el nombre';who.autocomplete='off'}
-    const filter=()=>{dl.innerHTML=names(people().filter(p=>!department.value||p.departmentId===SMDepartments.id(department.value)))};
+    const filter=()=>{
+      const id=SMDepartments.id(department.value);
+      const results=people().filter(p=>!department.value||p.departmentId===id);
+      dl.innerHTML=names(results);
+      if(admin)who.placeholder=results.length?'Buscar entre '+results.length+' personas…':'Escribe el nombre';
+    };
     const forget=()=>{
       delete row.staffId;delete row.staffRole;delete row.observerDepartmentId;
       job.value='';kpi.style.pointerEvents='';kpi.removeAttribute('aria-readonly');
@@ -118,19 +131,20 @@
     listFor(who);listFor(f.department,'smStaffAreas');
     let info=form.querySelector('[data-staff-info]');
     if(!info){info=document.createElement('small');info.dataset.staffInfo='1';who.closest('label').after(info)}
-    const describe=p=>info.textContent=p?p.area+' · '+p.role:'';
+    info.style.cssText='display:block;align-self:center;font-size:1rem;line-height:1.5;font-weight:600';
+    const describe=p=>info.textContent=p?'Departamento: '+p.area+' · Puesto: '+p.role:'';
     describe(record.staffId?people().find(p=>p.staffId===record.staffId):find(who.value));
     function apply(){
       const p=find(who.value);describe(p);
       if(!p){
-        if(record.staffId){record.staffId='';delete record.staffRole;record.departmentId='';if(!profile)delete record.assignedAccountId}
+        if(record.staffId){record.staffId='';if(!plan)record.department='';delete record.staffRole;record.departmentId='';if(!profile)delete record.assignedAccountId}
         return;
       }
       who.value=p.name;
       if(!profile&&record.staffId!==p.staffId)delete record.assignedAccountId;
       record.staffId=p.staffId;record.staffRole=p.role;record.departmentId=p.departmentId;
       if(f.department)f.department.value=p.area;else record.department=p.area;
-      if(f.unit&&(!f.unit.value||!plan))f.unit.value=plan?'La Guitarra':p.area;
+      if(f.unit&&!f.unit.value)f.unit.value='La Guitarra';
       if(plan&&f.kpi.value!==p.kpi){f.kpi.value=p.kpi;f.kpi.dispatchEvent(new Event('change',{bubbles:true}))}
     }
     who.oninput=who.onchange=apply;

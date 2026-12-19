@@ -77,7 +77,7 @@
   function filterBar(){
     const units=[...new Set([...data().reports,...data().actions,...data().plans].map(r=>r.unit||r.unitId||'').filter(Boolean))];
     const deps=[...new Set([...(globalThis.SM_DEPARTMENTS||[]).map(d=>d.id),...data().reports.map(r=>r.departmentId||r.department||'').filter(Boolean)])];
-    const names=new Map();for(const n of [...data().reports.map(r=>r.supervisor),...data().plans.map(r=>r.person),...data().actions.map(r=>r.owner)].filter(Boolean)){const key=A.norm(n).replace(/\s+/g,'');if(!names.has(key)||n.length>names.get(key).length)names.set(key,n)}const sups=[...names.values()];
+    const names=new Map();for(const n of [...(globalThis.SMStaff?.people()||[]).map(p=>p.name),...data().reports.map(r=>r.supervisor),...data().plans.map(r=>r.person),...data().actions.map(r=>r.owner)].filter(Boolean)){const key=A.norm(n).replace(/\s+/g,'');if(!names.has(key)||n.length>names.get(key).length)names.set(key,n)}const sups=[...names.values()].sort((a,b)=>a.localeCompare(b,'es'));
     const types=[...new Set(data().reports.map(r=>r.type||'').filter(Boolean))];
     return `<div class="advanced-filters">
       <label>Periodo <input type="month" id="advancedPeriod" value="${esc(state.filters.period||by('period')?.value||A.today().slice(0,7))}"></label>
