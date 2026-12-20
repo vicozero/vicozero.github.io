@@ -159,3 +159,85 @@
     #appRoot:has(#users:not([hidden])) .shell > header {position:relative; top:auto}
   }
 }
+
+/* Centinela · lectura transversal. Solo pantallas, sin cambios de impresión. */
+@media screen {
+  :root {--detail-size:max(15px,var(--caption));--read-size:max(16px,var(--v22-small))}
+  #appRoot main :is(.period-bar>span,.scope-bar strong,.action-metric>span:last-child,.matrix-legend,.matrix-legend b,.matrix-table td strong,.work-caption,.report-note>b,.tiny-progress,.compliance span,.status-chip,.person-initials,.notice-type,.notice-head time,figcaption,.notice-body,.permission-cards span,.v45-cal-title,.v33-badge,.v33-launch-index,.v45-toolbar strong,.v45-toolbar span,.kpi-foot,.kpi .ratio span,.session-note,.session-state,.advanced-card,.advanced-calendar b,.advanced-calendar span,.advanced-sub span,.advanced-alerts,.cc-step,.cc-check-number,.v46-step,.v46-eyebrow,.v46-title-tag,.v47-heading span,footer,footer span),
+  #appRoot #opsControlsBody :is(.cc-kpi span,.cc-step,.cc-check-number,.cc-expand summary>span,.cc-note),
+  #appRoot :is(#opsIncidents,#opsPermits,#opsContractors,#opsAlerts,#opsDashboard) :is(article>span,.v46-step strong,.advanced-kpi span,.v47-heading>span),
+  #appRoot :is(.side-note,.side-user,.notice-attachment figcaption,.v45-legend span,.session-text),
+  :is(dialog,#accessScreen) :is(.question,.editor-banner,.repeat-head,.session-state,.session-note,.access-footer span,.template small,legend),
+  .resource-public :is(.resource-mast-stat span,.resource-meta,figcaption,summary,button,a) {
+    font-size:var(--detail-size)!important; line-height:1.5; overflow-wrap:anywhere;
+  }
+  #appRoot main :is(.work-caption,.report-note>b,.matrix-table td:first-child strong,.compliance span,.row-main strong,.matrix-legend,.matrix-legend b) {
+    font-size:var(--read-size)!important;line-height:1.5;
+  }
+  #appRoot #usersTable .row-main strong {font-size:var(--section-title)!important}
+  #appRoot .work-table .row-main, #appRoot .work-table .row-main :is(strong,small,p) {
+    white-space:normal; overflow-wrap:anywhere; line-height:1.5; height:auto;
+  }
+  #appRoot .work-table .row-main small,#appRoot .matrix-table td small {color:var(--muted)!important}
+  #appRoot main :is(.work-table-wrap,.advanced-table-wrap,.matrix-scroll,.table-wrap) {
+    max-width:100%; min-width:0; overflow-x:auto; scrollbar-color:var(--muted) var(--surface-soft);
+  }
+  #appRoot main :is(.matrix-intro,.matrix-legend,.work-toolbar,.action-filters,.work-caption,.notice-head,.notice-tabs,.notice-bottom,.scope-bar,.period-bar,.export-group,footer) {flex-wrap:wrap;gap:12px}
+  #appRoot main :is(.matrix-intro,.action-filters,.work-toolbar,.work-caption,.export-group,.period-bar,.scope-bar,.notice-head,.advanced-head)>* {min-width:0;max-width:100%}
+  #appRoot .work-caption {align-items:start;color:var(--muted);padding:18px 20px;white-space:normal}
+  #appRoot .work-caption>span {flex:1 1 23rem}
+  #appRoot #departmentBreakdown {display:block;border-top:1px solid var(--line);padding:20px}
+  #appRoot #departmentBreakdown:empty {display:none}
+  #departmentBreakdown h3 {margin:0 0 16px;color:var(--ink)}
+  #departmentBreakdown .dept-results {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));list-style:none;gap:12px;margin:0;padding:0}
+  #appRoot #departmentBreakdown .dept-results li {
+    display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;
+    gap:6px 10px;background:var(--surface-soft);border:1px solid var(--line);border-radius:12px;
+    margin:0;padding:15px;line-height:1.45;font-size:var(--read-size)!important;
+  }
+  .dept-results strong {grid-column:1/-1;color:var(--ink);overflow-wrap:anywhere}
+  .dept-results b {font-variant-numeric:tabular-nums;color:var(--accent-text);white-space:nowrap}
+  #appRoot .action-metrics {grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:14px}
+  #appRoot .action-metric {min-width:0;height:auto;padding:18px}
+  #appRoot .action-metric small {display:block;padding-right:39px;line-height:1.45}
+  #appRoot .action-metric>span:last-child {display:block;color:var(--muted)}
+  #appRoot :is(.matrix-intro,.report-note) {line-height:1.55}
+  #appRoot .report-note>b {display:block;margin-bottom:6px}
+  #appRoot .matrix-legend span {white-space:nowrap}
+  #appRoot .matrix-table :is(td,th):is(:first-child,:nth-child(2)):not([colspan]) {
+    white-space:normal;overflow-wrap:anywhere;line-height:1.45;
+  }
+  #appRoot .matrix-table tbody td:first-child {min-width:235px;max-width:290px}
+  #appRoot .matrix-table tbody td:nth-child(2) {min-width:185px;max-width:255px}
+  #appRoot .matrix-table thead tr:nth-child(2) th {position:static;min-width:48px}
+  #appRoot .matrix-table td .row-edit {font-size:var(--detail-size)!important;margin:0;padding:9px 12px}
+  #appRoot .compliance {min-width:112px;min-height:36px;height:auto;padding:4px 8px}
+  #appRoot .compliance span {color:#24351c;background:#f4f7edee;border-radius:6px;padding-inline:6px}
+  #appRoot main footer {color:var(--muted);height:auto;line-height:1.5;justify-content:flex-start}
+  #appRoot main footer span {flex:1 1 17rem;white-space:normal}
+  #appRoot main footer span:last-child {margin-left:auto}
+  #appRoot .header-tools .notice-button b {font-size:14px;min-width:22px;height:auto;line-height:1.4}
+  #appRoot .shell>header {height:auto;gap:12px}
+  #appRoot .shell>header .header-tools {max-width:100%;align-items:center;flex-wrap:wrap}
+  #appRoot .shell>header .header-tools :is(.theme-button,.notice-button,.secondary,.sign-out) {
+    font-size:var(--detail-size)!important;line-height:1.4;height:auto;min-height:44px;white-space:normal;
+  }
+  @media(min-width:801px){
+    #appRoot .shell>header .header-tools {gap:9px 12px}
+    #appRoot .shell>header .header-tools>button {width:auto;max-width:100%;padding:9px 12px}
+  }
+  @media(max-width:1100px),(max-height:850px){
+    #appRoot .shell>header {position:relative;top:auto}
+  }
+  @media(max-width:800px){
+    #appRoot .shell>header {gap:6px}
+    #appRoot .matrix-table :is(th,td):first-child {position:static}
+    #appRoot .work-caption,#appRoot #departmentBreakdown {padding:16px}
+    #appRoot main :is(.matrix-intro,.work-toolbar,.action-filters,.matrix-legend,.work-caption,.action-heading,.export-group,.notice-tabs,.period-bar) {width:100%;min-width:0;white-space:normal;height:auto}
+    #appRoot main :is(.action-filters,.work-toolbar,.export-group,.filter-bar) :is(label,select,input:not([type=checkbox],[type=radio]),.search-box) {max-width:100%;min-width:0;width:100%;flex-basis:auto}
+    #appRoot main :is(.action-heading,.export-group,.work-toolbar) button {max-width:100%;height:auto;white-space:normal}
+    #appRoot .export-group>button {flex:1 1 14rem}
+    #appRoot .matrix-intro {align-items:flex-start}
+    #appRoot main footer span:last-child {text-align:left;margin:0}
+  }
+}
