@@ -27,11 +27,17 @@ function measure(d,root){
  if(e.clientWidth>0&&e.scrollWidth>e.clientWidth+3&&!['auto','scroll'].includes(c.overflowX))cut++;
  if(e.clientHeight>0&&e.scrollHeight>e.clientHeight+4&&['hidden','clip'].includes(c.overflowY))cut++;
  if(c.position==='absolute'||c.position==='fixed'||e.closest('svg'))continue;
- const parent=e.closest('tr')||e.parentElement,box=e.getBoundingClientRect();
+ const parent=e.closest('tr')||e.parentElement;
  if(!groups.has(parent))groups.set(parent,[]);
- const list=groups.get(parent);
- if(list.some(a=>!a.e.contains(e)&&!e.contains(a.e)&&Math.min(a.box.right,box.right)-Math.max(a.box.left,box.left)>3&&Math.min(a.box.bottom,box.bottom)-Math.max(a.box.top,box.top)>3))overlap++;
- list.push({box,e});items.push(e)
+ const list=groups.get(parent),pieces=[];
+ for(const node of e.childNodes){
+ if(node.nodeType!==3||!node.textContent.trim())continue;
+ const r=d.createRange();r.selectNodeContents(node);
+ for(const rect of r.getClientRects())if(rect.width>2&&rect.height>2)pieces.push(rect);
+ }
+ if(pieces.some(box=>list.some(a=>!a.e.contains(e)&&!e.contains(a.e)&&Math.min(a.box.right,box.right)-Math.max(a.box.left,box.left)>3&&Math.min(a.box.bottom,box.bottom)-Math.max(a.box.top,box.top)>3)))overlap++;
+ for(const box of pieces)list.push({box,e});
+ items.push(e)
  }}
  if(!root.getBoundingClientRect().height||!items.length)return 'sin contenido';
  const flags=[];
@@ -68,7 +74,7 @@ el('start').onclick=async()=>{
  count++;meter.value=count;const li=document.createElement('li');li.textContent=name+' · '+status;el('detail').append(li);
  if(status!=='sin alertas')lines.push(count+' '+name+' — '+status)
  }
- const heading='Centinela · '+width+' × '+height+' px · '+(21-lines.length)+'/21 sin alertas';
+ const heading='Centinela R2 · '+width+' × '+height+' px · '+(21-lines.length)+'/21 sin alertas';
  el('summary').value=[heading,...lines].join('\n');el('results').hidden=false;el('msg').textContent=heading+' · Revisión automática de las vistas principales.';
  }catch(e){if(current===f)el('msg').textContent=e.message||'No se pudo completar la revisión.'}finally{release(f)}
 };
