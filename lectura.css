@@ -241,3 +241,23 @@
     #appRoot main footer span:last-child {text-align:left;margin:0}
   }
 }
+
+@media screen {
+  :is(#appRoot,.resource-public,.resource-dialog) :is(.resource-status,.resource-category,.resource-code,.resource-card-meta,.resource-caption,.resource-metric span,.resource-meta-grid dt,.resource-note,.resource-tabs button span,.resource-date small,.resource-mast-stat span,.resource-public-brand small),
+  #appRoot :is(.v45-toolbar,.v45-signal strong,.v45-dept-bars strong,.v45-dept-bars button,.v45-empty,.v45-legend strong,.v45-cal-title,.v45-alert,.v45-panel-head span,.v45-foot span,.v45-cal-detail span,.v33-launch-grid strong,.v33-badge,.cc-kpi span,.advanced-calendar>div>span,.advanced-calendar>div>b,.advanced-calendar>div>strong),
+  #appRoot main :is(.advanced-kpi,.cc-kpi,.v47-kpi,.v46-kpi,.v45-kpi-top,.v45-shortcut,.v45-toolbar,.v47-heading,.v46-step) span:not(:empty) {
+    font-size:var(--detail-size)!important;line-height:1.45;overflow-wrap:anywhere;
+  }
+  :is(#appRoot,.resource-public,.resource-dialog) :is(.resource-card-meta,.resource-actions,.resource-tabs,.resource-toolbar) {flex-wrap:wrap;gap:10px}
+  :is(#appRoot,.resource-public,.resource-dialog) :is(.resource-status,.resource-category,.resource-code) {height:auto;max-width:100%;white-space:normal}
+  #appRoot main .v33-launch-grid {grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr))}
+  #appRoot main .v33-launch-grid button {height:auto}
+  #appRoot .v45-dept-bars button {min-height:44px;height:auto}
+  #appRoot .v45-cal-title {flex-wrap:wrap;gap:6px}
+  #appRoot main .v45-cal-grid button {min-width:0;padding-inline:0}
+  @media(max-width:640px) {
+    .resource-public .resource-public-header {flex-wrap:wrap;gap:12px}
+    .resource-public .header-tools>* {white-space:normal;min-width:0}
+    #appRoot main .matrix-table :is(td,th):first-child {left:auto!important;position:static!important}
+  }
+}
