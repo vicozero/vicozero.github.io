@@ -261,3 +261,33 @@
     #appRoot main .matrix-table :is(td,th):first-child {left:auto!important;position:static!important}
   }
 }
+
+@media screen {
+  #appRoot :is(.side-user i,.v45-alert strong,.v46-sensitive strong,.v47-title>div>span),
+  #appRoot main :is(#opsControlsBody,#opsPermits,#opsContractors) .v47-title>div>span {
+    font-size:var(--detail-size)!important;line-height:1.45;white-space:normal;overflow-wrap:anywhere;
+  }
+  #appRoot .side-user i {padding:8px;flex-shrink:0}
+  @media(max-width:800px) {
+    :is(#appRoot,.resource-public) .resource-mast {
+      display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0;max-width:100%;padding:16px;
+    }
+    :is(#appRoot,.resource-public) .resource-mast>* {
+      grid-column:1/-1;min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;
+    }
+    :is(#appRoot,.resource-public) .resource-mast-stat {
+      width:100%;display:flex;align-items:center;flex-flow:row wrap;text-align:left;gap:8px;
+      padding:12px 0 0;border-left:none;border-top:1px solid var(--line);
+    }
+    :is(#appRoot,.resource-public) .resource-mast-stat span {min-width:0;flex:1 1 9rem;white-space:normal;overflow-wrap:anywhere}
+    #appRoot main :is(.resource-module,.resource-grid,.resource-card,.resource-toolbar,.v45-panel,.v45-toolbar,.v45-banner,.advanced-panel) {
+      min-width:0;max-width:100%;box-sizing:border-box;
+    }
+    #appRoot main :is(.resource-module,.resource-toolbar,.v45-toolbar,.v45-panel-head,.v45-banner,.v45-banner-actions)>* {
+      min-width:0;max-width:100%;box-sizing:border-box;
+    }
+    #appRoot main .resource-toolbar input,#appRoot main .resource-toolbar select {width:100%;min-width:0}
+    #appRoot main .v45-panel-head {flex-wrap:wrap;gap:10px}
+    #appRoot main .v45-panel-head h3 {min-width:0;overflow-wrap:anywhere}
+  }
+}
